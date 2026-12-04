@@ -1723,23 +1723,26 @@ function autoPatterns(b, piv, tol, sup, res, atr){
     for (const p of (nb >= ne ? be : bu)) out.splice(out.indexOf(p), 1); }
   return out;
 }
-// major levels from long history (daily bars, ~2.7 years), so deep supports like -50% show up too
+// major levels from long daily history (last 1000 days, older years when price is under all of them), so deep supports like -50% show up too
 const majorCache = {};
 let autoSeq = 0;
 async function majorBars(it, fallback){
   const key = idOf(it), b = binSym(it);
   if (key in majorCache) return majorCache[key] || fallback;
   let bars = null;
-  if (b) { try { const j = await getJSON(`https://data-api.binance.vision/api/v3/klines?symbol=${b}&interval=1d&limit=1000`);
-    bars = j.map(r => ({timestamp:+r[0], open:+r[1], high:+r[2], low:+r[3], close:+r[4]})); } catch {} }
-  else if (okxInst(it)) { try { bars = await okxBars(okxInst(it), '1Dutc', 1000); } catch {} }
+  // whole daily history (up to ~8 years): the analysis uses the last 1000 days, older days only when price has fallen under all of them
+  if (b) { try { let end = 0; bars = [];
+    while (bars.length < 3000) { const j = await getJSON(`https://data-api.binance.vision/api/v3/klines?symbol=${b}&interval=1d&limit=1000${end ? '&endTime=' + end : ''}`);
+      const r = j.map(r => ({timestamp:+r[0], open:+r[1], high:+r[2], low:+r[3], close:+r[4]})); bars = r.concat(bars);
+      if (j.length < 1000) break; end = r[0].timestamp - 1; } } catch { bars = bars && bars.length ? bars : null; } }
+  else if (okxInst(it)) { try { bars = await okxBars(okxInst(it), '1Dutc', 2000); } catch {} }
   else if (it.k === 'dex') { try { bars = (await SRC.gecko(it, '1D')).rows; } catch {} }
-  else if (proxyOf(it)) { try { bars = (await SRC.proxy(it, '1D')).rows.slice(-1000); } catch {} }   // Yahoo sends 11+ years: keep the same ~4-year window crypto gets
+  else if (proxyOf(it)) { try { bars = (await SRC.proxy(it, '1D')).rows; } catch {} }
   majorCache[key] = bars && bars.length > 60 ? bars : null;
   return majorCache[key] || fallback;
 }
-function autoMajor(b, last, near){
-  const n = b.length, k = Math.max(4, Math.round(n / 90)), piv = autoPivots(b, k);
+function autoMajor(b, last, near, kk){
+  const n = b.length, k = kk || Math.max(4, Math.round(n / 90)), piv = autoPivots(b, k);
   const pts = [...piv.hi, ...piv.lo].sort((a, c) => a.v - c.v), cl = [];
   for (const p of pts) { const c = cl[cl.length - 1]; if (c && (p.v - c.v) / c.v < 0.03) { c.ps.push(p); c.v = c.ps.reduce((s, x) => s + x.v, 0) / c.ps.length; } else cl.push({v:p.v, ps:[p]}); }
   const cand = [];
@@ -1766,6 +1769,23 @@ function autoMajor(b, last, near){
   let lo = 0; for (let i = 1; i < n; i++) if (b[i].low < b[lo].low) lo = i;
   const lv = b[lo].low, ld = (lv - last) / last;
   if (ld < -0.1 && !out.some(x => Math.abs(x.v - lv) / lv < 0.06)) out.push({v:lv, dist:ld, first:b[lo].timestamp, touches:1, rate:1, kind:'sup', cyc:true});
+  return out.sort((a, c) => c.v - a.v);
+}
+// major levels from the last 1000 days; when price has dropped under nearly all of them (no 2 supports left),
+// supports from the older history are added and the older low becomes the cycle low
+function deepMajor(mb, last, near){
+  const win = mb.length > 1000 ? mb.slice(-1000) : mb, mo = x => Math.round(x.length / 30);
+  let out = autoMajor(win, last, near); out.forEach(l => l.months = mo(win));
+  const sups = () => out.filter(x => x.kind === 'sup' && !x.cyc).length;
+  if (mb.length > win.length && sups() < 2) {
+    const old = autoMajor(mb, last, near, Math.max(4, Math.round(win.length / 90))).filter(l => l.kind === 'sup');   // same swing size as the recent window
+    if (old.some(l => l.cyc)) out = out.filter(l => !l.cyc);
+    for (const l of old.sort((a, c) => c.v - a.v)) {
+      if (!l.cyc && sups() >= 3) continue;
+      if (out.some(x => Math.abs(x.v - l.v) / l.v < 0.08)) continue;
+      l.old = !l.cyc; l.months = mo(mb); out.push(l);
+    }
+  }
   return out.sort((a, c) => c.v - a.v);
 }
 // buy zones: the last quiet candle before a strong rally, with no close below it since (demand price hasn't used up)
@@ -1904,12 +1924,12 @@ function drawTp(last, cands, tEnd, add, pctAway, tagOff, atr){
 }
 // long-term (investing) levels from daily history: major levels, cycle low, 200-day / 50-week averages,
 // fib of the big cycle move, all-time high and extensions above it
-function autoLongCands(mb, last){
-  if (mb.length > 1000) mb = mb.slice(-1000);   // same ~3-4 year window for stocks/metals (Yahoo sends 11 years) as for crypto (Binance 1000 days)
+function autoLongCands(full, last){
+  const mb = full.length > 1000 ? full.slice(-1000) : full;   // same ~3-year window for every market; older days only via deepMajor
   const n = mb.length, buy = [], up = []; if (n < 30) return {buy, up};
   let hiI = 0; for (let i = 0; i < n; i++) if (mb[i].high > mb[hiI].high) hiI = i;
   const ath = mb[hiI].high;
-  for (const l of autoMajor(mb, last, [])) (l.kind === 'sup' ? buy : up).push({v:l.v, score: l.cyc ? 2.5 : 1.6 + Math.min(l.touches, 5) * 0.35 + l.rate, why: l.cyc ? 'cycle low' : 'major ' + (l.kind === 'sup' ? 'support' : 'resistance')});
+  for (const l of deepMajor(full, last, [])) (l.kind === 'sup' ? buy : up).push({v:l.v, score: l.cyc ? 2.5 : 1.6 + Math.min(l.touches, 5) * 0.35 + l.rate, why: l.cyc ? 'cycle low' : 'major ' + (l.kind === 'sup' ? 'support' : 'resistance') + (l.old ? ' (' + new Date(l.first).getUTCFullYear() + ')' : '')});
   const sma = k => n >= k ? mb.slice(-k).reduce((s, x) => s + x.close, 0) / k : null;
   const m200 = sma(200), m350 = sma(350);
   if (m200) (m200 < last ? buy : up).push({v:m200, score:2.2, why:'200-day average'});
@@ -1931,7 +1951,8 @@ function autoLongCands(mb, last){
 let autoPlan = null, autoSum = {};
 function drawDca(last, cands, tEnd, add, pctAway, tagOff, atr, vol){
   autoPlan = null;
-  const d = autoDca(last, cands, vol); if (!d) return;
+  const d = autoDca(last, cands, vol);
+  if (!d) { if (!invX()) autoInfo.push({c:AUTO.dca, t:'No DCA plan', d:'no support left below the price in the daily history' + (cands.some(c => c.v < last) ? ' within reach' : ': it is at its all-time low') + ', wait for a base to form', dca:true}); return; }
   autoDC = 'buy';
   d.steps.forEach((s, j) => autoBoxAt(s.v, 'DCA ' + (j + 1) + ' ' + s.w + '% ' + pctAway(s.v), AUTO.dca, tEnd, add));
   // stop-loss: just under the next level below the last buy, or a bit under the last buy if there is none close
@@ -2065,14 +2086,14 @@ function runAuto(){
     const seq = autoSeq, it = curItem(), t0 = all[0].timestamp, tEnd = all[all.length - 1].timestamp;
     majorBars(it, all).then(mb => {
       if (seq !== autoSeq || !M().auto || mode !== 'kc') return;
-      const maj = mb && mb.length >= 60 ? autoMajor(mb, last, allLv.map(l => l.v)) : [];
+      const maj = mb && mb.length >= 60 ? deepMajor(mb, last, allLv.map(l => l.v)) : [];
       autoDC = 'deep';
       for (const l of cat.lv ? maj : []) {
         const c = l.kind === 'res' ? AUTO.res : AUTO.sup, pc = fmtPct(l.dist * 100), w = l.v * 0.008;
         add('autoZone', [{timestamp:Math.max(l.first, t0), value:l.v + w}, {timestamp:all[all.length - 1].timestamp, value:l.v - w}], c,
           {l:(l.cyc ? 'Cycle low ' : l.kind === 'res' ? 'R ' : 'S ') + fmtLbl(l.v) + ' · ' + pctShort(l.dist * 100), s:l.str, a:0.09, off:tagOff(l.v)});
         autoInfo.push({c, t:(l.cyc ? 'Cycle low ' : l.kind === 'res' ? 'Major resistance ' : 'Major support ') + fmtNum(l.v),
-          d:(l.cyc ? 'lowest price in ' + Math.round(mb.length / 30) + ' months' : l.touches + ' touches, held ' + Math.round(l.rate * 100) + '%') + ', ' + pc, deep:true});
+          d:(l.cyc ? 'lowest price in ' + (l.months || Math.round(mb.length / 30)) + ' months' : l.touches + ' touches, held ' + Math.round(l.rate * 100) + '%' + (l.old ? ', from ' + new Date(l.first).getUTCFullYear() + ' (older history)' : '')) + ', ' + pc, deep:true});
       }
       // long-term DCA and targets come last so they can join a level already drawn at the same price
       if (buyC) { const LT = autoLongCands(mb && mb.length >= 60 ? mb : all, last);
