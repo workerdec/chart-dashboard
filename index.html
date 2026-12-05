@@ -853,6 +853,7 @@ function cleanMeta(m){
   if (!m.autoClean) { m.autoClean = 1; }
   if (!m.autoOld) { m.autoCat = {buy:true, tp:true, lv:true, deep:true, acc:false, fib:true, tl:true, ms:true, pat:true}; m.autoOld = 1; }   // user wants the full old drawing back
   if (m.autoCat.bz === undefined) m.autoCat.bz = true;
+  if (m.autoCat.trade === undefined) m.autoCat.trade = true;
   m.alerts = (Array.isArray(m.alerts) ? m.alerts : []).filter(a => a && validItem(a.it) && a.price > 0);
   // old default line colours clashed with the blue candles: move them to the new palette
   const OLD = {'#2962ff':'#f0e442', '#ff9800':'#cc79a7', '#e040fb':'#e69f00', '#00bcd4':'#4fd1c5', '#4caf50':'#56b4e9', '#ffeb3b':'#f0e442'};
@@ -2058,17 +2059,191 @@ const targetReach = (p, last, b) => { let lo = last, hi = last; const pts = [...
 const targetAhead = (p, last, b) => isFinite(p.target) && p.target > 0 && !/Range|channel|Broadening/.test(p.name) && !targetReach(p, last, b);
 const targetHit = (p, last, b) => isFinite(p.target) && p.target > 0 && targetReach(p, last, b);
 let autoInfo = [], autoDefs = [], autoBias = '', autoWeak = 0;
+// ---------- intraday trade setup (1m / 5m / 15m): entry, stop, 2 targets sized by volatility, followed live ----------
+// One setup per symbol + timeframe. Waiting setups are re-planned every candle as the chart forms;
+// once filled the trade is locked and followed: TP1 -> stop to entry, then the stop trails under new swings.
+const TRADE_TF = {'1m':1, '5m':1, '15m':1};
+const TRADE_LS = 'trade.v1';
+let TRADE = (() => { try { return JSON.parse(localStorage.getItem(TRADE_LS)) || {}; } catch { return {}; } })();
+const tradeSave = () => { try { localStorage.setItem(TRADE_LS, JSON.stringify(TRADE)); } catch {} };
+const tradeKey = () => idOf(curItem()) + '|' + M().tf;
+function emaLast(cl, n){ const k = 2 / (n + 1); let e = cl[0]; const out = [e]; for (let i = 1; i < cl.length; i++) { e = cl[i] * k + e * (1 - k); out.push(e); } return out; }
+// session VWAP from 00:00 UTC (needs volume)
+function sessionVwap(b){ const d0 = new Date(b[b.length - 1].timestamp); const start = Date.UTC(d0.getUTCFullYear(), d0.getUTCMonth(), d0.getUTCDate());
+  let pv = 0, v = 0; for (const x of b) if (x.timestamp >= start && x.volume > 0) { const tp = (x.high + x.low + x.close) / 3; pv += tp * x.volume; v += x.volume; }
+  return v > 0 ? pv / v : null; }
+// plan a new setup from the candles: bias from VWAP / EMAs / structure, entry at the best nearby level, stop under the swing, targets at the next levels
+function tradePlan(b, last, atr, ms, lv){
+  const n = b.length, cl = b.map(x => x.close);
+  const e20 = emaLast(cl, 20), e50 = emaLast(cl, 50), e200 = emaLast(cl, Math.min(200, n - 1));
+  const vw = sessionVwap(b);
+  let trAll = 0; for (let i = 1; i < n; i++) trAll += Math.max(b[i].high - b[i].low, Math.abs(b[i].high - b[i - 1].close), Math.abs(b[i].low - b[i - 1].close));
+  const atrLong = trAll / Math.max(1, n - 1), volR = atrLong ? atr / atrLong : 1;
+  const why = [], sc = (c, up, dn) => { if (c > 0) why.push(up); else if (c < 0) why.push(dn); return c; };
+  let score = 0;
+  if (vw) score += sc(Math.sign(last - vw), 'above VWAP', 'below VWAP');
+  score += sc(Math.sign(e20[n - 1] - e50[n - 1]), 'EMA 20 over 50', 'EMA 20 under 50');
+  score += sc(Math.sign(e20[n - 1] - e20[n - 6]), 'EMA 20 rising', 'EMA 20 falling');
+  score += sc(ms.trend, 'higher highs', 'lower lows');
+  score += sc(Math.sign(last - e200[n - 1]), 'above EMA 200', 'under EMA 200');
+  const side = score >= 3 ? 1 : score <= -3 ? -1 : 0;
+  // levels around price: S/R, VWAP, EMA 20, recent swing points, fib 0.5 of the last leg
+  const piv = autoPivots(b.slice(-120), 3), o = Math.max(0, n - 120);
+  const L = [];
+  for (const l of lv) L.push({v:l.v, w:1.5 + (l.str || 50) / 50, t:l.kind === 'res' ? 'resistance' : 'support'});
+  if (vw) L.push({v:vw, w:2, t:'VWAP'});
+  L.push({v:e20[n - 1], w:1, t:'EMA 20'});
+  for (const p of piv.lo.slice(-4)) L.push({v:p.v, w:1.2, t:'swing low', lo:1, i:p.i + o});
+  for (const p of piv.hi.slice(-4)) L.push({v:p.v, w:1.2, t:'swing high', hi:1, i:p.i + o});
+  let hiI = o, loI = o; for (let i = o; i < n; i++) { if (b[i].high > b[hiI].high) hiI = i; if (b[i].low < b[loI].low) loI = i; }
+  const legHi = b[hiI].high, legLo = b[loI].low;
+  L.push({v:(legHi + legLo) / 2, w:1, t:'fib 0.5'});
+  const mk = dir => {   // dir 1 = long, -1 = short
+    const away = l => (last - l.v) * dir;   // > 0: level is on the entry side (below for longs)
+    // cluster levels within 0.35 ATR, best = most weight, nearer is better; after a big bounce look up to 4 ATR away
+    let best = null;
+    for (const reach of [2.5, 4]) {
+      const cands = L.filter(l => away(l) > -atr * 0.1 && away(l) < atr * reach);   // a level right at price (VWAP retest) counts too
+      for (const c of cands) { const grp = cands.filter(x => Math.abs(x.v - c.v) < atr * 0.35), w = grp.reduce((s, x) => s + x.w, 0) - away(c) / atr * 0.4;
+        if (!best || w > best.w) best = {w, v:grp.reduce((s, x) => s + x.v * x.w, 0) / grp.reduce((s, x) => s + x.w, 0), t:[...new Set(grp.sort((a, d) => d.w - a.w).map(x => x.t))].slice(0, 2)}; }
+      if (best && best.w >= 1.8) break;
+    }
+    let kind, entry;
+    if (best && best.w >= 1.8) { kind = 'pullback'; entry = best.v + dir * atr * 0.05; }   // limit order a hair in front of the level
+    else {   // nothing to pull back to: trade the break of the last 20-candle extreme
+      let ex = dir > 0 ? -Infinity : Infinity; for (let i = n - 20; i < n; i++) ex = dir > 0 ? Math.max(ex, b[i].high) : Math.min(ex, b[i].low);
+      if ((ex - last) * dir > atr * 3) return null;
+      kind = 'breakout'; entry = ex + dir * atr * 0.1; best = {t:['20-candle ' + (dir > 0 ? 'high' : 'low')]};
+    }
+    // stop beyond the nearest swing past the entry, 0.8 to 2.5 ATR away
+    const sw = L.filter(l => (dir > 0 ? l.lo : l.hi) && (entry - l.v) * dir > atr * 0.3).sort((a, c) => (entry - a.v) * dir - (entry - c.v) * dir)[0];
+    let risk = sw ? (entry - sw.v) * dir + atr * 0.25 : atr * 1.5;
+    if (risk > atr * 2.5) risk = atr * 1.5; if (risk < atr * 0.8) risk = atr * 0.8;
+    const stop = entry - dir * risk;
+    // targets: next levels past the entry, TP1 at least 1.2R, TP2 at least 2R
+    // targets must also be past the current price, or the setup would count as "missed" the moment it is made
+    const past = v => (v - last) * dir > atr * 0.3;
+    const ahead = L.filter(l => (l.v - entry) * dir > 0 && past(l.v - dir * atr * 0.1)).map(l => ({...l, r:(l.v - entry) * dir / risk})).sort((a, c) => a.r - c.r);
+    const t1 = ahead.find(l => l.r >= 1.2 && l.r <= 3);
+    let tp1 = t1 ? t1.v - dir * atr * 0.1 : entry + dir * risk * 1.5;
+    if (!past(tp1)) { tp1 = last + dir * Math.max(atr * 0.6, risk * 0.5); if ((tp1 - entry) * dir / risk < 1.2) return null; }
+    const r1 = (tp1 - entry) * dir / risk;
+    const t2 = ahead.find(l => l.r >= Math.max(2, r1 + 0.8) && l.r <= 5), tp2 = t2 ? t2.v - dir * atr * 0.1 : entry + dir * risk * Math.max(2.5, r1 + 1);
+    return {dir, kind, entry, stop, tp1, tp2, risk, at:best.t, t1:t1 ? t1.t : (r1.toFixed(1) + 'R'), t2:t2 ? t2.t : 'extension'};
+  };
+  let plan = null, range = false;
+  if (side) plan = mk(side);
+  else {   // no clear bias: range trade from the edge price is closer to
+    range = true; const mid = (legHi + legLo) / 2; plan = mk(last < mid ? 1 : -1);
+    if (plan && plan.kind === 'breakout') plan = null;   // no breakout trades inside a range
+  }
+  if (!plan) return {side, score, why, vw, volR, atr, plan:null};
+  return {side, score, why, vw, volR, atr, plan:{...plan, range}};
+}
+// move a setup forward with one price range (hi/lo of a candle or one live tick). Returns the event name or ''.
+function tradeStep(s, hi, lo, ts){
+  const d = s.dir, up = v => d > 0 ? hi >= v : lo <= v, dn = v => d > 0 ? lo <= v : hi >= v;
+  if (s.st === 'wait') {
+    const fill = s.kind === 'breakout' ? up(s.entry) : dn(s.entry);
+    if (!fill) { if (up(s.tp1)) { s.st = 'missed'; return 'missed'; } if (s.kind === 'breakout' && dn(s.stop)) { s.st = 'void'; return 'void'; } return ''; }
+    s.st = 'open'; s.fillTs = ts; s.cur = s.stop;
+    if (dn(s.stop)) { s.st = 'loss'; s.res = -1; return 'loss'; }
+    return 'fill';
+  }
+  if (s.st !== 'open') return '';
+  if (dn(s.cur)) { s.res = s.tp1Hit ? (s.cur - s.entry) * d / s.risk : -1; s.st = s.res > 0.05 ? 'win' : s.res > -0.05 ? 'be' : 'loss'; return s.st; }
+  if (!s.tp1Hit && up(s.tp1)) { s.tp1Hit = true; s.cur = s.entry; }
+  if (up(s.tp2)) { s.st = 'win'; s.res = (s.tp2 - s.entry) * d / s.risk; return 'tp2'; }
+  return s.tp1Hit && s.cur === s.entry && !s.tp1Told ? (s.tp1Told = true, 'tp1') : '';
+}
+const TRADE_MSG = {fill:'filled', tp1:'TP1 hit, stop moved to entry', tp2:'TP2 hit', win:'closed in profit', be:'stopped at entry (no loss)', loss:'stopped out', missed:'ran to TP1 without filling, setup dropped', void:'broke the wrong way before triggering, setup dropped'};
+function tradeNote(s, ev){
+  if (!ev) return; const it = curItem(), txt = it.n + ' ' + M().tf + ' ' + (s.dir > 0 ? 'long' : 'short') + ': ' + TRADE_MSG[ev] + (s.res !== undefined && /win|loss|be|tp2/.test(ev) ? ' (' + (s.res >= 0 ? '+' : '') + s.res.toFixed(1) + 'R)' : '');
+  toast(txt, 5000);
+  if (/fill|tp1|tp2|win|loss/.test(ev)) { beep(); try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification(txt, {icon:'icon-192.png', tag:'trade'}); } catch {} }
+}
+function tradeFinish(T, s){ (T.log = T.log || []).push({dir:s.dir, res:s.res || 0, st:s.st, ts:Date.now()}); T.log = T.log.slice(-30); T.cur = null; }
+// live tick (close price only, so a fresh setup can't be "hit" by the candle it was planned on)
+function tradeTick(bar){
+  if (!TRADE_TF[M().tf] || mode !== 'kc') return;
+  const T = TRADE[tradeKey()], s = T && T.cur; if (!s) return;
+  const ev = tradeStep(s, bar.close, bar.close, bar.timestamp);
+  if (!ev) return;
+  tradeNote(s, ev); if (!/^(fill|tp1)$/.test(ev)) tradeFinish(T, s);
+  tradeSave(); runAuto();
+}
+// called from runAuto: catch up on candles missed while the tab slept, re-plan or trail, draw, fill the panel
+function tradeRun(b, last, atr, ms, lv, add, ts){
+  autoTrade = null;
+  if (!TRADE_TF[M().tf] || noVol(curItem())) return;
+  const key = tradeKey(), T = TRADE[key] = TRADE[key] || {}, n = b.length, tfMs = TFI[M().tf].ms;
+  let s = T.cur;
+  if (s && s.seen < b[n - 2].timestamp) {   // replay closed candles since we last looked (stop first if both hit in one candle)
+    for (const x of b) { if (x.timestamp <= s.seen || x.timestamp >= b[n - 1].timestamp) continue;
+      const ev = tradeStep(s, x.high, x.low, x.timestamp); s.seen = x.timestamp;
+      if (ev && !/^(fill|tp1)$/.test(ev)) { tradeFinish(T, s); s = null; break; } }
+  }
+  if (s && s.st === 'wait' && (b[n - 1].timestamp - s.made) / tfMs > 40) { s.st = 'expired'; tradeFinish(T, s); s = null; }
+  const P = tradePlan(b, last, atr, ms, lv);
+  if (s && s.st === 'wait' && P.plan) {   // waiting setups follow the chart: re-plan when the side flips or the entry moved
+    if (P.plan.dir !== s.dir || Math.abs(P.plan.entry - s.entry) > atr * 0.5) s = null;
+    else Object.assign(s, {stop:P.plan.stop, tp1:P.plan.tp1, tp2:P.plan.tp2, risk:P.plan.risk, t1:P.plan.t1, t2:P.plan.t2});
+  } else if (s && s.st === 'wait' && !P.plan) s = null;
+  if (s && s.st === 'open' && s.tp1Hit) {   // trail the stop under the newest confirmed swing in the trade's favour
+    const pv = autoPivots(b.slice(-60), 3), sw = s.dir > 0 ? pv.lo[pv.lo.length - 1] : pv.hi[pv.hi.length - 1];
+    if (sw) { const nv = sw.v - s.dir * atr * 0.25; if ((nv - s.cur) * s.dir > 0 && (last - nv) * s.dir > atr * 0.3) s.cur = nv; }
+  }
+  if (!s && P.plan) { const p = P.plan; s = {...p, st:'wait', made:b[n - 1].timestamp, seen:b[n - 1].timestamp, entry0:p.entry}; }
+  T.cur = s; if (s) s.seen = Math.max(s.seen, b[n - 2].timestamp); tradeSave();
+  autoTrade = {P, s, log:T.log || []};
+  if (!s) return;
+  autoDC = 'trade';
+  const d = s.dir, col = d > 0 ? AUTO.sup : AUTO.res, stopNow = s.st === 'open' ? s.cur : s.stop;
+  const r = v => ((v - s.entry) * d / s.risk).toFixed(1) + 'R', pc = v => pctShort((v - last) / last * 100);
+  const t0 = Math.max(s.made - tfMs * 3, b[0].timestamp);
+  const status = s.st === 'open' ? (s.tp1Hit ? 'in trade · stop ' + (s.cur === s.entry ? 'at entry' : 'trailing') : 'in trade') : (s.kind === 'breakout' ? 'on break' : 'waiting');
+  add('autoTrade', [{timestamp:t0, value:s.entry}, {timestamp:b[n - 1].timestamp, value:s.entry}, {timestamp:t0, value:stopNow}, {timestamp:t0, value:s.tp1}, {timestamp:t0, value:s.tp2}, {timestamp:t0, value:s.stop}], col,
+    {d, entry:s.entry, stop:stopNow, stop0:s.stop, tp1:s.tp1, tp2:s.tp2, open:s.st === 'open', tp1Hit:!!s.tp1Hit,
+     le:(d > 0 ? 'Long ' : 'Short ') + fmtLbl(s.entry) + ' · ' + status, ls:(s.st === 'open' && s.cur !== s.stop ? 'Stop ' : 'Stop ') + fmtLbl(stopNow) + ' · ' + pc(stopNow),
+     l1:'TP1 ' + fmtLbl(s.tp1) + ' · ' + r(s.tp1) + (s.tp1Hit ? ' ✓' : ''), l2:'TP2 ' + fmtLbl(s.tp2) + ' · ' + r(s.tp2)});
+}
+let autoTrade = null;
+K.registerOverlay({
+  name:'autoTrade', totalStep:7, needDefaultPointFigure:true, needDefaultXAxisFigure:false, needDefaultYAxisFigure:false,
+  createPointFigures:({overlay, coordinates:c, bounding}) => {
+    if (c.length < 6) return [];
+    const e = overlay.extendData || {}, W = paneW(bounding, c);
+    const x1 = Math.min(W - 2, c[1].x + 40), x0 = Math.max(0, Math.min(c[0].x, x1 - 250)), w = x1 - x0;   // fixed-width box ending just past the last candle, like a position tool
+    const yE = c[0].y, yS = c[2].y, y1 = c[3].y, y2 = c[4].y, G = '#27ad75', R = '#f0616d';
+    const out = [
+      {type:'rect', ignoreEvent:true, attrs:{x:x0, y:Math.min(yE, y2), width:w, height:Math.abs(y2 - yE)}, styles:{style:'fill', color:hexA(G, e.open ? 0.16 : 0.09)}},
+      {type:'rect', ignoreEvent:true, attrs:{x:x0, y:Math.min(yE, yS), width:w, height:Math.max(1, Math.abs(yS - yE))}, styles:{style:'fill', color:hexA(R, e.open ? 0.18 : 0.1)}},
+      {type:'line', attrs:{coordinates:[{x:x0, y:yE}, {x:x1, y:yE}]}, styles:{color: e.open ? '#e8e8e3' : hexA('#e8e8e3', 0.7), size: e.open ? 1.5 : 1, style: e.open ? 'solid' : 'dashed', dashedValue:[5,4]}},
+      {type:'line', attrs:{coordinates:[{x:x0, y:y1}, {x:x1, y:y1}]}, styles:{color:hexA(G, 0.85), size:1, style:'dashed', dashedValue:[3,3]}},
+      {type:'line', attrs:{coordinates:[{x:x0, y:y2}, {x:x1, y:y2}]}, styles:{color:G, size:1, style:'solid'}},
+      {type:'line', attrs:{coordinates:[{x:x0, y:yS}, {x:x1, y:yS}]}, styles:{color:R, size:1, style:'solid'}},
+    ];
+    if (e.stop !== e.stop0) { const y0 = c[5].y; out.push({type:'line', ignoreEvent:true, attrs:{coordinates:[{x:x0, y:y0}, {x:x1, y:y0}]}, styles:{color:hexA(R, 0.35), size:1, style:'dashed', dashedValue:[2,4]}}); }
+    const lab = (y, t, bg, base, right) => { if (inPane(y, bounding)) out.push(right ? atag(x1 - 4, y + (base === 'top' ? 3 : -3), t, bg, 'right', base) : atag(x0 + 4, y + (base === 'top' ? 3 : -3), t, bg, 'left', base)); };
+    const upSide = e.d > 0, near = (a, b) => Math.abs(a - b) < 20;   // thin box (zoomed out): keep labels from sitting on each other
+    lab(y2, e.l2, G, upSide ? 'bottom' : 'top');
+    if (!near(y1, y2)) lab(y1, e.l1, hexA(G, 0.9), upSide ? 'bottom' : 'top', near(y1, yE));
+    lab(yE, e.le, e.open ? '#e8e8e3' : '#5b8cff', upSide ? 'top' : 'bottom'); lab(yS, e.ls, R, upSide ? 'top' : 'bottom', near(yS, yE));
+    return out;
+  }
+});
 const AUTO_CATS = [
-  ['buy', 'Long-term DCA + stop', AUTO.dca], ['tp', 'Long-term targets', AUTO.tp], ['bz', 'Buy zones', AUTO.buy],
+  ['trade', 'Trade setup (1m, 5m, 15m)', AUTO.trend], ['buy', 'Long-term DCA + stop', AUTO.dca], ['tp', 'Long-term targets', AUTO.tp], ['bz', 'Buy zones', AUTO.buy],
   ['lv', 'Support and resistance', AUTO.sup], ['deep', 'Long-term levels', AUTO.sup], ['acc', 'Accumulation', AUTO.acc],
   ['fib', 'Fib zone', AUTO.fib], ['tl', 'Trendlines', AUTO.trend], ['ms', 'Structure (HH, HL, BOS)', AUTO.trend], ['pat', 'Patterns', AUTO.pat]];
 // everything is always analysed (and listed in the panel); the chips only pick what gets drawn on the chart
 const AUTO_ALL = {lv:1, tl:1, ms:1, fib:1, pat:1, buy:1};
 let autoDC = 'lv';   // category of what is being drawn right now
-function clearAuto(){ autoSum = {}; const tb = $('#atip'); if (tb) tb.hidden = true; tipFor = null; autoSeq++; chart.removeOverlay({groupId:'auto'}); autoInfo = []; autoDefs = []; autoBias = ''; autoWeak = 0; renderAutoInfo(); }
+function clearAuto(){ autoSum = {}; const tb = $('#atip'); if (tb) tb.hidden = true; tipFor = null; autoSeq++; chart.removeOverlay({groupId:'auto'}); autoInfo = []; autoDefs = []; autoBias = ''; autoWeak = 0; autoTrade = null; renderAutoInfo(); }
 let autoAt = 0, autoPx = 0, autoAtrNow = 0;
 function autoLiveTick(bar, isNew){
   if (!M().auto) return;
+  tradeTick(bar);
   if (isNew) { runAuto(); return; }
   if (Date.now() - autoAt > 20000 && autoAtrNow && Math.abs(bar.close - autoPx) > autoAtrNow * 0.5) runAuto();
 }
@@ -2114,6 +2289,7 @@ function runAuto(){
       d:'flips ' + (ms.trend > 0 ? 'down on a close below ' : 'up on a close above ') + fmtNum(ms.inval) + ' (' + pctAway(ms.inval) + ')'});
   }
   const allLv = autoLevels(b, piv, tol, last, atr), nearLv = cat.lv ? allLv : [];
+  tradeRun(b, last, atr, ms, allLv, add, ts);
   let fibZ = null;
   const closest = {}; for (const l of nearLv) if (!closest[l.kind] || Math.abs(l.v - last) < Math.abs(closest[l.kind].v - last)) closest[l.kind] = l;
   for (const l of nearLv) {
@@ -2265,10 +2441,33 @@ function renderAutoInfo(){
   const X = invX();
   const bias = autoBias && autoWeak ? h('em', {class:'ai-b warn', title:Math.round(autoWeak * 100) + '% of the last ' + (autoBias === 'Uptrend' ? 'rally' : 'drop') + ' given back, trend not broken yet', text:(autoBias === 'Uptrend' ? '▲ Uptrend · deep pullback' : '▼ Downtrend · strong bounce') + (X ? ' · ' + X.toLowerCase() + ' ' + (autoBias === 'Uptrend' ? 'recovering' : 'fading') : '')})
     : autoBias ? h('em', {class:'ai-b ' + ((autoBias === 'Uptrend') !== !!X ? 'up' : 'down'), text:(autoBias === 'Uptrend' ? '▲ ' : '▼ ') + autoBias + (X ? ' · ' + X.toLowerCase() + (autoBias === 'Uptrend' ? ' weak' : ' strong') : '')}) : null;
-  box.append(h('div', {class:'ai-h'}, h('b', {text:'Auto'}), bias, h('span', {text: pats.map(p => p.t).join(' · ') || (autoBias ? '' : 'No clear trend')}),
+  box.append(h('div', {class:'ai-h'}, h('b', {text:'Auto'}), bias, h('span', {text: (autoTrade && autoTrade.s ? (autoTrade.s.dir > 0 ? 'Long ' : 'Short ') + fmtLbl(autoTrade.s.entry) + ' → ' + fmtLbl(autoTrade.s.tp1) + (autoTrade.s.st === 'open' ? ' · in trade' : ' · waiting') + (pats.length ? ' · ' : '') : '') + (pats.map(p => p.t).join(' · ') || (autoBias || autoTrade ? '' : 'No clear trend'))}),
     h('button', {class:'ai-g', title:'Choose what to show', svg:svg(ICON.gear), onclick:e => autoMenu(e.currentTarget)}),
     h('button', {title:'Details', svg:svg(ICON.chev), onclick:() => box.classList.toggle('open')})));
   const list = h('div', {class:'ai-l'});
+  // intraday trade setup first (1m / 5m / 15m)
+  if (autoTrade) {
+    const {P, s, log} = autoTrade, tp = h('div', {class:'ai-p ai-t'}), row = (k, v, cls) => tp.append(h('span', {text:k}), h('b', {class:cls || '', text:v}));
+    list.append(h('div', {class:'ai-s', text:'Trade setup · ' + M().tf + (s && s.range ? ' · range' : '')}));
+    const volW = P.volR >= 1.5 ? 'high' : P.volR >= 1.1 ? 'above normal' : P.volR <= 0.7 ? 'quiet' : 'normal';
+    if (s) {
+      const d = s.dir, risk = s.risk, R = v => ((v - s.entry) * d / risk).toFixed(1) + 'R', pc = v => pctShort((v - s.entry) / s.entry * 100), stopNow = s.st === 'open' ? s.cur : s.stop;
+      const stTxt = s.st === 'open' ? (s.tp1Hit ? 'In trade · TP1 done, stop ' + (s.cur === s.entry ? 'at entry' : 'trailing') : 'In trade') : (s.kind === 'breakout' ? 'Waiting: ' + (d > 0 ? 'buy' : 'sell') + ' stop on the break' : 'Waiting: limit ' + (d > 0 ? 'buy' : 'sell') + ' on the pullback');
+      row('Setup', (d > 0 ? 'Long ' : 'Short ') + (s.range ? 'range' : s.kind), d > 0 ? 'up' : 'down');
+      row('Status', stTxt, s.st === 'open' ? 'up' : '');
+      row('Entry', fmtNum(s.entry) + '  at ' + s.at.join(' + '));
+      row('Stop', fmtNum(stopNow) + '  (' + pc(stopNow) + ')', 'down');
+      row('TP 1', fmtNum(s.tp1) + '  ' + R(s.tp1) + ' · ' + s.t1 + (s.tp1Hit ? '  ✓' : ''), 'up');
+      row('TP 2', fmtNum(s.tp2) + '  ' + R(s.tp2) + ' · ' + s.t2, 'up');
+      { const sz = 1 / (Math.abs(s.entry - s.stop) / s.entry); row('Size', 'risking 1%: position ' + (sz > 1 ? sz.toFixed(1) + '× your account (leverage)' : Math.round(sz * 100) + '% of your account')); }
+    } else row('Setup', 'None right now: no clean level to trade from');
+    row('Bias', (P.side > 0 ? 'Long ' : P.side < 0 ? 'Short ' : 'Mixed ') + (P.score > 0 ? '+' : '') + P.score + '/5 · ' + P.why.join(', '), P.side > 0 ? 'up' : P.side < 0 ? 'down' : '');
+    row('Volatility', pctShort(P.atr / autoPx * 100).replace('+', '') + ' per candle · ' + P.volR.toFixed(1) + '× usual (' + volW + ')' + (P.volR >= 1.5 ? ', size down' : ''), P.volR >= 1.5 ? 'tp' : '');
+    if (P.vw) row('VWAP', fmtNum(P.vw) + '  (' + pctShort((autoPx - P.vw) / P.vw * 100) + ' from it)');
+    const today = log.filter(x => Date.now() - x.ts < 864e5 && /win|loss|be/.test(x.st));
+    if (today.length) row('Last 24h', today.filter(x => x.res > 0.05).length + ' won · ' + today.filter(x => x.res < -0.05).length + ' lost · ' + (today.reduce((a, x) => a + x.res, 0) >= 0 ? '+' : '') + today.reduce((a, x) => a + x.res, 0).toFixed(1) + 'R');
+    list.append(tp);
+  }
   // the plan in plain words
   const S = autoSum, pl = h('div', {class:'ai-p'}), row = (k, v, cls) => pl.append(h('span', {text:k}), h('b', {class:cls || '', text:v}));
   if (X) {
@@ -2345,6 +2544,8 @@ function autoTip(d){
 }
 function autoTip0(d){
   const e = d.extendData || {}, l = e.l || '', n = d.name;
+  if (n === 'autoTrade') return [(e.d > 0 ? 'Long' : 'Short') + ' setup · ' + M().tf, (e.open ? 'Trade is open. ' : 'Not filled yet: ' + (/on break/.test(e.le) ? 'enter when price breaks the entry line. ' : 'enter with a limit order at the entry line. ')) +
+    'Green = profit area up to TP 2 (dashed line = TP 1, take half there and move the stop to entry). Red = risk to the stop. Sized from current volatility (ATR), re-planned every candle until it fills, then followed live.'];
   if (n === 'autoMark') {
     if (MS_TIP[l]) return MS_TIP[l];
     if (l === 'LS' || l === 'RS' || l === 'Head') return [l === 'LS' ? 'Left shoulder' : l === 'RS' ? 'Right shoulder' : 'Head', 'Part of a head and shoulders pattern. The middle peak is the head; a close through the neckline confirms the pattern.'];
@@ -2403,6 +2604,10 @@ function autoHit(px, py){
       if (e.box) { const bx = zoneBox(c, e); if (px >= bx.x0 && px <= bx.x1 && py >= bx.y0 && py <= bx.y0 + bx.h) best.push([1.5, bx.h, d]); continue; }
       const x0 = Math.min(c[0].x, c[1].x), y0 = Math.min(c[0].y, c[1].y), y1 = Math.max(c[0].y, c[1].y, y0 + 3);
       if (px >= x0 && py >= y0 - 4 && py <= y1 + 4) best.push([2, y1 - y0, d]);
+    }
+    else if (n === 'autoTrade' && c.length > 5) {
+      const x1 = Math.min(W - 2, c[1].x + 40), x0 = Math.min(c[0].x, x1 - 250), ys = [c[0].y, c[2].y, c[4].y];
+      if (px >= x0 && px <= x1 && py >= Math.min(...ys) && py <= Math.max(...ys)) best.push([1.2, 0, d]);
     }
     else if (n === 'autoShade' && c.length > 3) {
       const xs = c.map(p => p.x), ys = c.map(p => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
