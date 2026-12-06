@@ -1056,7 +1056,83 @@ const SRC = {
   },
 };
 let live = null;
-function stopLive(){ if (!live) return; live.stop = true; if (live.ws) { live.ws.onclose = null; try { live.ws.close(); } catch {} } clearInterval(live.timer); live = null; }
+// Live dominance/totals between CoinMarketCap's 5-minute points: start from the last CMC point
+// (total cap, BTC.D, ETH.D, USDT.D) and move it with live Binance prices of the top coins by market cap.
+// Stablecoin caps stay flat; coins we can't price move with the average of the alts we can.
+const DOM_STABLE = /^(usdt|usdc|dai|usde|usds|fdusd|tusd|pyusd|usdd|usd1|rlusd|usdtb|bsc-usd|usdf|gho|frax|lusd|eurc|usdg|usdx|susds|susde|buidl)$/i;
+let domCoins = null, domCoinsT = 0, domBin = null;
+async function domTopCoins(){
+  if (domCoins && Date.now() - domCoinsT < 15 * 6e4) return domCoins;
+  const [j, bn] = await Promise.all([getJSON('https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=40&page=1'),
+    domBin || getJSON('https://data-api.binance.vision/api/v3/ticker/price').then(r => domBin = new Set(r.map(x => x.symbol)))]);
+  domCoins = j.filter(c => bn.has(c.symbol.toUpperCase() + 'USDT') && c.market_cap > 0 && c.current_price > 0 && !DOM_STABLE.test(c.symbol) && !(Math.abs(c.current_price - 1) < 0.03 && /usd/i.test(c.symbol)))
+    .map(c => ({id: c.id, b: c.symbol.toUpperCase() + 'USDT', mc: c.market_cap, p: c.current_price}));
+  domCoinsT = Date.now();
+  return domCoins;
+}
+const domBucket = (ts, tf) => {
+  if (tf === '1M') { const d = new Date(ts); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); }
+  if (tf === '1W') { const d = new Date(ts), day = (d.getUTCDay() + 6) % 7; return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - day * 864e5; }
+  const ms = TFI[tf === '1m' ? '5m' : tf].ms; return Math.floor(ts / ms) * ms;   // the worker serves 5m candles for 1m
+};
+function domLive(it, tf, L, cb){
+  const sym = proxyOf(it), D = L.dom = {t0: 0, a: null, coins: [], p: {}, ws: null, bar: null, stablePart: 0};
+  const last = async (s) => { const j = await getJSON(`${BARS_URL}/bars?s=${encodeURIComponent(s)}&tf=5m&n=1`); const r = (j.rows || []).pop(); return r; };
+  async function anchor(){
+    const [T, B, E, U] = await Promise.all(['TOTAL', 'BTC.D', 'ETH.D', 'USDT.D'].map(last));
+    if (L.stop || !T || !B || !E || !U || T.timestamp === D.t0) return;
+    const coins = await domTopCoins().catch(() => D.coins);
+    // each coin's price at the CMC point (open of the Binance 1m candle that starts then)
+    const t0 = T.timestamp, ps = await Promise.all(coins.map(c => getJSON(`https://data-api.binance.vision/api/v3/klines?symbol=${c.b}&interval=1m&startTime=${t0}&limit=1`)
+      .then(k => k.length && +k[0][0] - t0 < 12e4 ? +k[0][1] : null).catch(() => null)));
+    if (L.stop) return;
+    const total = T.close, btcCap = total * B.close / 100, ethCap = total * E.close / 100, usdtCap = total * U.close / 100;
+    const live = [];
+    coins.forEach((c, i) => { if (ps[i]) live.push({...c, p0: ps[i], cap0: c.id === 'bitcoin' ? btcCap : c.id === 'ethereum' ? ethCap : c.mc * ps[i] / c.p}); });
+    const tracked = live.reduce((a, c) => a + c.cap0, 0);
+    D.a = {total, btcCap, ethCap, usdtCap, rest: Math.max(0, total - tracked - usdtCap)};   // other stables sit in "rest" (small error)
+    D.coins = live; D.t0 = t0;
+    openWs();
+  }
+  function openWs(){
+    const want = D.coins.map(c => c.b.toLowerCase() + '@miniTicker').sort().join('/');
+    if (D.ws && D.ws._want === want) return;
+    if (D.ws) { D.ws.onclose = null; try { D.ws.close(); } catch {} }
+    const ws = D.ws = new WebSocket('wss://data-stream.binance.vision/stream?streams=' + want); ws._want = want;
+    ws.onmessage = e => { const m = JSON.parse(e.data).data; if (m && m.s) { D.p[m.s] = +m.c; tick(); } };
+    ws.onclose = () => { if (!L.stop && D.ws === ws) { D.ws = null; setTimeout(() => !L.stop && openWs(), 3000); } };
+  }
+  let tq = 0;
+  function tick(){
+    const now = Date.now(); if (now - tq < 1000 || !D.a || document.hidden) return; tq = now;
+    const a = D.a; let tot = a.usdtCap, btc = a.btcCap, eth = a.ethCap, alt0 = 0, alt1 = 0;
+    for (const c of D.coins) {
+      const p = D.p[c.b], cap = p ? c.cap0 * p / c.p0 : c.cap0; tot += cap;
+      if (c.id === 'bitcoin') btc = cap; else if (c.id === 'ethereum') eth = cap; else { alt0 += c.cap0; alt1 += cap; }
+    }
+    tot += a.rest * (alt0 ? alt1 / alt0 : 1);
+    const v = {TOTAL: tot, TOTAL2: tot - btc, TOTAL3: tot - btc - eth, 'BTC.D': btc / tot * 100, 'ETH.D': eth / tot * 100, 'USDT.D': a.usdtCap / tot * 100}[sym];
+    if (!isFinite(v) || !D.bar) return;
+    const val = v > 1e6 ? Math.round(v) : +v.toFixed(4), b = domBucket(now, tf), r = D.bar;
+    const bar = b === r.timestamp ? {...r, high: Math.max(r.high, val), low: Math.min(r.low, val), close: val}
+      : b > r.timestamp ? {timestamp: b, open: r.close, high: Math.max(r.close, val), low: Math.min(r.close, val), close: val, volume: 0} : null;
+    if (!bar) return;
+    D.bar = bar; cb(bar);
+    const id = idOf(it), q = prices[id];
+    if (q && isFinite(q.p - q.ch)) { const pc = q.p - q.ch; setPrice(id, val, pc ? (val - pc) / pc * 100 : 0, val - pc, q.u); }
+  }
+  let busy = null; D.anchor = () => busy || (busy = anchor().finally(() => busy = null));   // one re-anchor at a time
+  // a polled CMC candle: keep our live close for the current candle (CMC's is up to 5 min old), take its high/low
+  D.merge = r => {
+    const c = D.bar;
+    if (c && D.a && r.timestamp === c.timestamp) r = {...r, high: Math.max(r.high, c.close), low: Math.min(r.low, c.close), close: c.close};
+    if (!c || r.timestamp >= c.timestamp) D.bar = r;
+    return r;
+  };
+  D.stop = () => { if (D.ws) { D.ws.onclose = null; try { D.ws.close(); } catch {} } };
+  D.anchor().catch(() => {});
+}
+function stopLive(){ if (!live) return; live.stop = true; if (live.ws) { live.ws.onclose = null; try { live.ws.close(); } catch {} } clearInterval(live.timer); if (live.dom) live.dom.stop(); live = null; }
 function startLive(it, tf, cb){
   stopLive(); const L = live = {stop:false};
   const src = srcOf(it), f = TFI[tf];
@@ -1073,9 +1149,10 @@ function startLive(it, tf, cb){
   if (src === 'proxy') {
     const poll = async () => {
       if (L.stop || document.hidden) return;
-      try { const j = await getJSON(proxyUrl(it, tf, '&n=2')); if (L.stop) return; for (const r of (j.rows || [])) cb(r); refreshProxy([it]); } catch {}
+      try { const j = await getJSON(proxyUrl(it, tf, '&n=2')); if (L.stop) return; for (const r of (j.rows || [])) cb(L.dom ? L.dom.merge(r) : r); refreshProxy([it]); if (L.dom) L.dom.anchor().catch(() => {}); } catch {}
     };
-    L.timer = setInterval(poll, f.ms < 864e5 ? 30000 : 60000);
+    if (noVol(it)) { domLive(it, tf, L, cb); poll(); }   // dominance/totals: tick between CMC points
+    L.timer = setInterval(poll, noVol(it) ? 20000 : f.ms < 864e5 ? 30000 : 60000);
     return;
   }
   if (src === 'okx') {
