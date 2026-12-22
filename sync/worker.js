@@ -1,3 +1,5 @@
+import { DAY, TFMS, CMC, bucketOf, cleanPoints, valuesOf, candles, regroup, supplyAt, pack, unpack } from './dom.mjs';
+
 // Stores one JSON document (watchlist, indicators, drawings) per sync key.
 // The key is a long random string made by the page; whoever has it can read and write that document.
 const ALLOWED = ['https://workerdec.github.io', 'http://127.0.0.1:8799'];
@@ -6,40 +8,8 @@ const MAX_BYTES = 2_000_000;
 // ---------- /bars?s=USDT.D|BTC.D|TOTAL|TOTAL3|NDX|SPX|DXY|BRENT|GOLD|SILVER|NVDA...&tf=5m..1M&before=ms ----------
 // Returns {rows:[{timestamp,open,high,low,close,volume}] oldest first, more}. One page per call.
 const UA = { 'user-agent': 'Mozilla/5.0 chart-dashboard', accept: 'application/json' };
-const TFMS = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '1h': 36e5, '4h': 144e5, '1D': 864e5, '1W': 6048e5, '1M': 0 };
 const YAHOO = { NDX: '^NDX', IXIC: '^IXIC', SPX: '^GSPC', GOLD: 'GC=F', SILVER: 'SI=F', DXY: 'DX-Y.NYB', BRENT: 'BZ=F', WTI: 'CL=F', NVDA: 'NVDA' };
-// crypto totals/dominance, all from one CMC feed so they agree with each other: [total, btc dominance %, eth dominance %, usdt supply]
-const CMC = {
-  'USDT.D': (t, b, e, u) => u ? u / t * 100 : null,
-  'BTC.D': (t, b) => b, 'ETH.D': (t, b, e) => e,
-  TOTAL: (t) => t, TOTAL2: (t, b) => t * (1 - b / 100), TOTAL3: (t, b, e) => t * (1 - (b + e) / 100),
-};
 const getj = async (url) => { const r = await fetch(url, { headers: UA }); if (!r.ok) throw new Error(r.status + ' ' + url.split('?')[0]); return r.json(); };
-
-function bucketOf(ts, tf) {
-  if (tf === '1M') { const d = new Date(ts); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); }
-  if (tf === '1W') { const d = new Date(ts), day = (d.getUTCDay() + 6) % 7; return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - day * 864e5; }
-  return Math.floor(ts / TFMS[tf]) * TFMS[tf];
-}
-// points [[ms, value]] -> candles; each candle opens at the previous close so the line is continuous
-function candles(pts, tf) {
-  const out = []; let prev = null;
-  for (const [t, v] of pts) {
-    const b = bucketOf(t, tf), last = out[out.length - 1];
-    if (last && last.timestamp === b) { last.high = Math.max(last.high, v); last.low = Math.min(last.low, v); last.close = v; }
-    else { const o = prev ?? v; out.push({ timestamp: b, open: o, high: Math.max(o, v), low: Math.min(o, v), close: v, volume: 0 }); }
-    prev = v;
-  }
-  return out;
-}
-// merge yahoo/finer candles into a coarser tf (4h from 1h)
-function regroup(rows, tf) {
-  const out = [];
-  for (const r of rows) { const b = bucketOf(r.timestamp, tf), l = out[out.length - 1];
-    if (l && l.timestamp === b) { l.high = Math.max(l.high, r.high); l.low = Math.min(l.low, r.low); l.close = r.close; l.volume += r.volume; }
-    else out.push({ ...r, timestamp: b }); }
-  return out;
-}
 
 // USDT market cap from CMC too (same source as the total, so the ratio matches CMC's own dominance).
 // range=ALL is weekly back to 2015; range=1M adds denser recent points.
@@ -54,48 +24,81 @@ async function usdtSupply() {
   supplyMem = { t: Date.now(), S };
   return S;
 }
-function supplyAt(S, t) {   // linear between the daily points, flat after the last one
-  if (t < S[0][0]) return null;
-  let lo = 0, hi = S.length - 1;
-  if (t >= S[hi][0]) return S[hi][1];
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (S[m][0] <= t) lo = m; else hi = m; }
-  const [t0, v0] = S[lo], [t1, v1] = S[hi]; return v0 + (v1 - v0) * (t - t0) / (t1 - t0);
-}
 async function cmc(interval, startMs, endMs) {
   const j = await getj(`https://api.coinmarketcap.com/data-api/v3/global-metrics/quotes/historical?format=chart&interval=${interval}&timeStart=${Math.floor(startMs / 1000)}&timeEnd=${Math.floor(endMs / 1000)}`);
   return (j.data?.quotes || []).map((q) => [Date.parse(q.timestamp), q.quote[0].totalMarketCap, q.btcDominance, q.ethDominance]);
 }
-async function cmcSeries(sym, tf, before) {
-  // [cmc interval, ms per point, pages of 2000 points]
-  const plan = { '1m': ['5m', 3e5, 1], '5m': ['5m', 3e5, 1], '15m': ['5m', 3e5, 2], '1h': ['5m', 3e5, 2], '4h': ['1h', 36e5, 1], '1D': ['1d', 864e5, 1], '1W': ['1d', 864e5, 2], '1M': ['1d', 864e5, 2] }[tf];
-  const [iv, step, pages] = plan, span = 2000 * step;
+const PAGE = 1950;   // points per call (CMC stops at about 2000)
+async function cmcRange(iv, step, from, to) {   // every point in [from, to), any length, at most 12 calls
   const reqs = [];
-  for (let p = 0; p < pages; p++) reqs.push(cmc(iv, before - (p + 1) * span, before - p * span - 1));
-  // live page of a coarse chart: add the last 2 days of 5m points so today's candle exists and has a real high/low
-  if (iv !== '5m' && before >= Date.now() - 6e4) reqs.push(cmc('5m', before - 2 * 864e5, before).catch(() => []));
-  const needU = sym === 'USDT.D';
-  const [S, ...parts] = await Promise.all([needU ? usdtSupply() : null, ...reqs]);
-  const tot = parts.flat().sort((a, b) => a[0] - b[0]);
-  const pts = [];
-  const f = CMC[sym];
-  for (const [t, total, btc, eth] of tot) {
-    if (!total || btc == null) continue;
-    const v = f(total, btc, eth, needU ? supplyAt(S, t) : 0);
-    if (v != null && isFinite(v)) pts.push([t, v > 1e6 ? Math.round(v) : +v.toFixed(4)]);
+  for (let a = from; a < to && reqs.length < 12; a += PAGE * step) reqs.push(cmc(iv, a, Math.min(to, a + PAGE * step) - 1));
+  return cleanPoints((await Promise.all(reqs)).flat().sort((x, y) => x[0] - y[0]));
+}
+// Daily and up: real daily candles made from 5-minute points. Finished days are kept in KV (dom1d:SYMBOL), the days after
+// them are built from fresh points and added to KV once they are over.
+async function cmcDaily(sym, env, ctx) {
+  const stored = await env.KV.get('dom1d:' + sym, 'json') || [], now = Date.now();
+  const lastDay = stored.length ? stored[stored.length - 1][0] * DAY : 0;
+  const from = Math.max(lastDay + DAY, bucketOf(now, '1D') - 60 * DAY), prev = stored.length ? stored[stored.length - 1][4] : null;
+  let fresh = [];
+  try {
+    const [S, pts] = await Promise.all([sym === 'USDT.D' ? usdtSupply() : null, cmcRange('5m', 3e5, from - 72e5, now)]);
+    fresh = candles(valuesOf(sym, pts.filter((p) => p[0] >= from), S && ((t) => supplyAt(S, t))), '1D', lastDay + DAY === from ? prev : null);
+  } catch (e) { if (!stored.length) throw e; }
+  const done = fresh.filter((r) => r.timestamp + DAY < now - 72e5);
+  const joined = done.length && lastDay && done.every((r, i) => r.timestamp === lastDay + (i + 1) * DAY);   // never store a hole
+  if (joined) ctx.waitUntil(env.KV.put('dom1d:' + sym, JSON.stringify(stored.concat(pack(done)))));
+  return unpack(stored).concat(fresh);
+}
+async function cmcSeries(sym, tf, before, env, ctx) {
+  if (tf === '1D' || tf === '1W' || tf === '1M') {
+    const rows = await cmcDaily(sym, env, ctx);
+    return { rows: (tf === '1D' ? rows : regroup(rows, tf)).filter((r) => r.timestamp < before), more: false };
   }
-  const rows = candles(pts, tf === '1m' ? '5m' : tf);
-  if (rows.length && before < Date.now() - 6e4) rows.pop();   // older page: drop a possibly partial last candle
-  return { rows, more: pts.length > 0 && (!needU || tot[0][0] > S[0][0]) };
+  if (tf === '1m') tf = '5m';   // CMC has nothing finer than 5 minutes
+  const [iv, step, pages] = { '5m': ['5m', 3e5, 1], '15m': ['5m', 3e5, 2], '1h': ['5m', 3e5, 3], '4h': ['15m', 9e5, 4] }[tf];
+  // start on a candle boundary, plus 2 hours before it for the first open and the bad-tick filter
+  const from = bucketOf(before - pages * PAGE * step + 144e5, tf);
+  const [S, pts] = await Promise.all([sym === 'USDT.D' ? usdtSupply() : null, cmcRange(iv, step, from - 72e5, before)]);
+  const vals = valuesOf(sym, pts, S && ((t) => supplyAt(S, t)));
+  return { rows: candles(vals, tf).filter((r) => r.timestamp >= from), more: vals.length > 0 && from > (sym === 'ETH.D' || sym === 'TOTAL3' ? Date.UTC(2020, 9, 14) : Date.UTC(2014, 0, 1)) };
 }
 
-async function yahoo(sym, tf, before) {
+// Yahoo's daily silver follows a contract almost nobody trades (many days are one single price). Its hourly feed follows the
+// active one, so the last ~700 daily candles are built from hours. The metals day starts at 18:00 New York time.
+const nyHour = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: '2-digit', hourCycle: 'h23' });
+async function metalDaily(sym, before) {
+  const [days, hours] = await Promise.all([yahoo(sym, '1D', before), yahoo(sym, '1h', before, 700)]);
+  const out = []; let offDay = null, off = 0;
+  for (const r of hours.rows) {
+    const d = Math.floor(r.timestamp / 216e5);   // the New York offset only changes with the clocks: look it up 4 times a day
+    if (d !== offDay) { offDay = d; off = ((+nyHour.format(r.timestamp) - new Date(r.timestamp).getUTCHours() + 36) % 24 - 12) * 36e5; }
+    const b = Math.floor((r.timestamp + off + 216e5) / DAY) * DAY, l = out[out.length - 1];
+    if (l && l.timestamp === b) { l.high = Math.max(l.high, r.high); l.low = Math.min(l.low, r.low); l.close = r.close; l.volume += r.volume; }
+    else out.push({ ...r, timestamp: b });
+  }
+  out.shift();   // first day is cut
+  if (!out.length) return days;
+  return { rows: days.rows.filter((r) => r.timestamp < out[0].timestamp).concat(out), more: days.more };
+}
+async function silver(tf, before) {
+  // older pages have no hourly data; week and month are grouped from the days
+  if (tf === '1D') return before > Date.now() - 6e4 ? metalDaily(YAHOO.SILVER, before) : yahoo(YAHOO.SILVER, tf, before);
+  if (tf !== '1W' && tf !== '1M') return yahoo(YAHOO.SILVER, tf, before);
+  const [d, w] = await Promise.all([metalDaily(YAHOO.SILVER, before), yahoo(YAHOO.SILVER, tf, before)]);
+  const g = regroup(d.rows, tf).slice(1); if (!g.length) return w;
+  return { rows: w.rows.filter((r) => r.timestamp < g[0].timestamp).concat(g), more: w.more };
+}
+
+async function yahoo(sym, tf, before, maxDays) {
   const plan = { '1m': ['1m', 7], '5m': ['5m', 14], '15m': ['15m', 40], '1h': ['60m', 200], '4h': ['60m', 700], '1D': ['1d', 4000], '1W': ['1wk', 20000], '1M': ['1mo', 20000] }[tf];
-  const [iv, days] = plan, p2 = Math.floor(before / 1000), p1 = Math.max(0, p2 - days * 86400);
+  const [iv, d0] = plan, days = maxDays || d0, p2 = Math.floor(before / 1000), p1 = Math.max(0, p2 - days * 86400);
   const j = await getj(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=${iv}&period1=${p1}&period2=${p2}&includePrePost=false`);
   const r = j.chart?.result?.[0]; if (!r || !r.timestamp) return { rows: [], more: false };
   const q = r.indicators.quote[0];
   let rows = r.timestamp.map((t, i) => ({ timestamp: t * 1000, open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i], volume: q.volume[i] || 0 }))
-    .filter((x) => x.open != null && x.close != null && x.high != null && x.low != null && x.timestamp < before);
+    .filter((x) => x.open != null && x.close != null && x.high != null && x.low != null && x.timestamp < before)
+    .map((x) => ({ ...x, high: Math.max(x.open, x.high, x.low, x.close), low: Math.min(x.open, x.high, x.low, x.close) }));   // some old yahoo weeks have a high under the open
   if (tf === '4h') rows = regroup(rows, '4h');
   if (tf === '1D' || tf === '1W' || tf === '1M') rows = regroup(rows, tf);   // yahoo dates bars by session open; snap to midnight / Monday / 1st
   const limitDays = { '1m': 29, '5m': 59, '15m': 59, '1h': 729, '4h': 729 }[tf];
@@ -103,23 +106,30 @@ async function yahoo(sym, tf, before) {
   return { rows, more };
 }
 
-async function bars(req, cors, ctx) {
+async function bars(req, cors, ctx, env) {
   const u = new URL(req.url), s = u.searchParams.get('s') || '', tf = u.searchParams.get('tf') || '1D';
   const head = { ...cors, 'Access-Control-Allow-Origin': '*', 'content-type': 'application/json' };
   if (!(tf in TFMS) || !(CMC[s] || YAHOO[s])) return new Response('{"error":"bad symbol or tf"}', { status: 400, headers: head });
   const now = Date.now(), b = +u.searchParams.get('before') || 0, before = b && b < now ? b : now;
-  const intraday = TFMS[tf] && TFMS[tf] < 864e5, ttl = b ? 3600 : intraday ? 45 : 300;
+  const intraday = TFMS[tf] && TFMS[tf] < 864e5, ttl = b ? 3600 : intraday ? 45 : 120, n = Math.max(0, +u.searchParams.get('n') || 0);   // n = only the last n candles (live polling, watchlist prices)
   // cache key: live calls rounded to the ttl so everyone shares one upstream fetch
-  const keyUrl = `https://bars.cache/${s}/${tf}/${b ? before : Math.floor(now / (ttl * 1000))}`;
+  const keyUrl = `https://bars.cache/v2/${s}/${tf}/${b ? before : Math.floor(now / (ttl * 1000))}`;
   const cache = caches.default, hit = await cache.match(keyUrl);
-  const n = +u.searchParams.get('n') || 0;   // n = only the last n candles (live polling, watchlist prices)
-  const send = (body) => { if (n) { const j = JSON.parse(body); j.rows = j.rows.slice(-n); body = JSON.stringify(j); } return new Response(body, { headers: { ...head, 'cache-control': `public, max-age=${Math.min(ttl, 60)}` } }); };
-  if (hit) return send(await hit.text());
+  const send = (body) => new Response(body, { headers: { ...head, 'cache-control': `public, max-age=${Math.min(ttl, 60)}` } });
+  const cut = async (body) => {   // the short answer is cached too, so polling never parses the whole history again
+    if (!n) return send(body);
+    const j = JSON.parse(body), short = JSON.stringify({ rows: j.rows.slice(-n), more: j.more });
+    ctx.waitUntil(cache.put(keyUrl + '/n' + n, new Response(short, { headers: { 'cache-control': `public, max-age=${ttl}` } })));
+    return send(short);
+  };
+  const quick = n && await cache.match(keyUrl + '/n' + n);
+  if (quick) return send(await quick.text());
+  if (hit) return cut(await hit.text());
   try {
-    const out = CMC[s] ? await cmcSeries(s, tf, before) : await yahoo(YAHOO[s], tf, before);
+    const out = CMC[s] ? await cmcSeries(s, tf, before, env, ctx) : s === 'SILVER' ? await silver(tf, before) : await yahoo(YAHOO[s], tf, before);
     const body = JSON.stringify(out);
     ctx.waitUntil(cache.put(keyUrl, new Response(body, { headers: { 'cache-control': `public, max-age=${ttl}` } })));
-    return send(body);
+    return cut(body);
   } catch (e) {
     return new Response(JSON.stringify({ error: String(e.message || e) }), { status: 502, headers: head });
   }
@@ -155,7 +165,7 @@ export default {
     }
 
     // Candles for symbols the browser can't fetch itself (no CORS): USDT dominance, Nasdaq, gold, silver.
-    if (new URL(req.url).pathname === '/bars' && req.method === 'GET') return bars(req, cors, ctx);
+    if (new URL(req.url).pathname === '/bars' && req.method === 'GET') return bars(req, cors, ctx, env);
 
     const m =new URL(req.url).pathname.match(/^\/v1\/([A-Za-z0-9_-]{20,64})$/);
     if (!m) return new Response('not found', { status: 404, headers: cors });

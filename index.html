@@ -94,6 +94,20 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
 .dbar .tb{height:28px;padding:0 7px;font-size:12px}
 .dbar .tb.del{color:var(--down)}
 .dbar .sep{height:18px;margin:0 3px}
+.dbar .pick{position:relative;overflow:hidden}
+.dbar .pick i{background:conic-gradient(#f0616d,#e6b259,#27ad75,#2962ff,#b39dff,#f0616d)!important}
+.dbar .pick input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%}
+/* tool groups: the button uses the last tool, the corner opens the rest */
+.tgrp{position:relative;flex:none}
+.tgrp .more{position:absolute;right:0;bottom:0;width:13px;height:13px;color:var(--t3)}
+.tgrp .more::after{content:"";position:absolute;right:3px;bottom:3px;border:3px solid transparent;border-right-color:currentColor;border-bottom-color:currentColor}
+.tgrp:hover .more,.tgrp .more:hover{color:var(--t1)}
+.menu .mi{gap:10px}
+.menu .mi svg.i{width:18px;height:18px;color:var(--t2);flex:none}
+.menu .mi kbd{margin-left:auto;padding-left:18px;font:inherit;font-size:11px;color:var(--faint)}
+.menu .mi.danger,.menu .mi.danger svg.i{color:var(--down)}
+.menu hr{border:0;border-top:1px solid var(--line2);margin:4px 0}
+.txted{position:absolute;z-index:8;transform:translate(-50%,-100%);width:220px;height:34px;padding:0 10px;border-radius:6px;border:1px solid var(--accent);background:var(--raised);color:var(--t1);font:inherit;font-size:16px;outline:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 
 /* auto analysis summary */
 .autoinfo{position:absolute;z-index:5;right:76px;top:8px;max-width:360px;background:rgba(15,17,21,.94);border:1px solid var(--line2);border-radius:8px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
@@ -542,10 +556,20 @@ const ICON = {
   arrow:'<path d="M5 19L19 5M10 5h9v9"/>',
   measure:'<path d="M12 3v18M8 7l4-4 4 4M8 17l4 4 4-4"/><path d="M3 12h4M17 12h4" stroke-dasharray="2 2"/>',
   position:'<rect x="4" y="4" width="16" height="7" rx="1"/><rect x="4" y="13" width="16" height="7" rx="1"/><path d="M2 12h20"/>',
+  fibExt:'<path d="M3 5h18M3 10h18M3 19h18"/><path d="M4 19l6-9 3 5 7-10" stroke-dasharray="2 2"/>',
+  ellipse:'<ellipse cx="12" cy="12" rx="9" ry="6"/>',
+  avwap:'<path d="M4 20V4"/><path d="M4 16c4 0 5-7 9-7s4 3 8 1"/><circle cx="4" cy="16" r="1.7"/>',
+  long:'<rect x="4" y="3" width="16" height="11" rx="1"/><rect x="4" y="16" width="16" height="5" rx="1"/><path d="M12 11V6M9.5 8.5L12 6l2.5 2.5"/>',
+  short:'<rect x="4" y="3" width="16" height="5" rx="1"/><rect x="4" y="10" width="16" height="11" rx="1"/><path d="M12 13v5M9.5 15.5L12 18l2.5-2.5"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  undo:'<path d="M8 5L4 9l4 4"/><path d="M4 9h10a5 5 0 0 1 0 10h-3"/>',
+  redo:'<path d="M16 5l4 4-4 4"/><path d="M20 9H10a5 5 0 0 0 0 10h3"/>',
+  edit:'<path d="M4 20l1-4L16 5l3 3L8 19z"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
   plus:'<path d="M12 5v14M5 12h14"/>',
+  jump:'<path d="M4 12a8 8 0 1 0 2.5-5.8M4 4v4h4"/>',
   check:'<path d="M5 12l5 5 9-10"/>',
   chev:'<path d="M6 9l6 6 6-6"/>',
   gear:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/>',
@@ -661,14 +685,117 @@ const TOOLS = [
   ['cursor','Cursor'],
   ['segment','Trend line'],['rayLine','Ray'],['straightLine','Extended line'],
   ['horizontalStraightLine','Horizontal line'],['horizontalRayLine','Horizontal ray'],['verticalStraightLine','Vertical line'],
-  ['parallelStraightLine','Parallel channel'],['fibonacciLine','Fib retracement'],['rectZone','Rectangle'],
-  ['brush','Brush'],['simpleAnnotation','Text'],['priceLine','Price label'],
-  ['arrow','Arrow'],['measure','Measure'],['position','Long / short position (entry, target, stop)'],
+  ['parallelStraightLine','Parallel channel'],['fibonacciLine','Fib retracement'],['fibExt','Fib extension (3 points)'],
+  ['rectZone','Rectangle'],['ellipse','Ellipse'],['brush','Brush'],['arrow','Arrow'],
+  ['simpleAnnotation','Text'],['priceLine','Price label'],
+  ['long','Long position'],['short','Short position'],['measure','Measure'],['avwap','Anchored VWAP'],
+];
+const TOOL_LABEL = Object.fromEntries(TOOLS);
+const TOOL_KEYS = {segment:'Alt+T', horizontalStraightLine:'Alt+H', verticalStraightLine:'Alt+V', fibonacciLine:'Alt+F'};
+// left bar on desktop: one button per group (phones show every tool in a row)
+const TOOL_GROUPS = [
+  ['segment','rayLine','straightLine','parallelStraightLine','arrow'],
+  ['horizontalStraightLine','horizontalRayLine','verticalStraightLine'],
+  ['fibonacciLine','fibExt'],
+  ['rectZone','ellipse','brush'],
+  ['simpleAnnotation','priceLine'],
+  ['long','short'],
+  ['measure','avwap'],
 ];
 // arrow, measure and long/short position drawings
 const ovColor = o => (o.styles && o.styles.line && o.styles.line.color) || '#e6b259';
+// Shift while drawing or dragging a point keeps the line flat
+let shiftKey = false;
+for (const t of ['keydown', 'keyup', 'pointermove', 'pointerdown']) addEventListener(t, e => { shiftKey = !!e.shiftKey; }, true);
+addEventListener('blur', () => { shiftKey = false; });
+const flatDraw = ({points, performPointIndex:i, performPoint:p}) => { if (shiftKey && i > 0 && points[0]) p.value = points[0].value; };
+const flatDrag = ({points, performPointIndex:i, performPoint:p}) => { const o = points[i ? 0 : 1]; if (shiftKey && o) p.value = o.value; };
+const barsBetween = (a, b) => Math.round(((b.timestamp || 0) - (a.timestamp || 0)) / curTfMs());
+const drawingNow = o => o.currentStep !== -1 || o.id === selId;
+K.registerOverlay({   // trend line; shows its size while it is drawn or selected
+  name:'segment', totalStep:3, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true,
+  performEventMoveForDrawing:flatDraw, performEventPressedMove:flatDrag,
+  createPointFigures:({overlay, coordinates:c}) => {
+    if (c.length < 2) return [];
+    const out = [{type:'line', attrs:{coordinates:c}}], [a, b] = overlay.points;
+    if (overlay.groupId === 'u' && a && b && a.value && drawingNow(overlay)) {
+      const r = c[1].x >= c[0].x, up = c[1].y <= c[0].y;
+      out.push(tag(c[1].x + (r ? 12 : -12), c[1].y, `${fmtPct((b.value - a.value) / a.value * 100)} · ${Math.abs(barsBetween(a, b))} bars`, '#2a2f38', r ? 'left' : 'right', up ? 'bottom' : 'top'));
+    }
+    return out;
+  }
+});
+K.registerOverlay({   // horizontal line; its price stays on the axis
+  name:'horizontalStraightLine', totalStep:2, needDefaultPointFigure:true, needDefaultXAxisFigure:false, needDefaultYAxisFigure:false,
+  createPointFigures:({coordinates:c, bounding}) => [{type:'line', attrs:{coordinates:[{x:0, y:c[0].y}, {x:bounding.width, y:c[0].y}]}}],
+  createYAxisFigures:({overlay, coordinates:c}) => {
+    const v = overlay.points[0] && overlay.points[0].value; if (v == null || !c[0]) return [];
+    const col = ovColor(overlay);
+    return [{type:'text', ignoreEvent:true, attrs:{x:0, y:c[0].y, text:axisNum(v), align:'left', baseline:'middle'},
+      styles:{color:isLight(col) ? '#08090c' : '#ffffff', backgroundColor:col, borderColor:col, borderRadius:3, paddingLeft:6, paddingRight:6, paddingTop:3, paddingBottom:3, size:11, family:CF, weight:600}}];
+  }
+});
+const axisNum = v => Math.abs(v) >= 1e9 ? compact(v) : fmtNum(v);
+// fib levels: [ratio, colour]
+const FIB_R = [[0,'#8b93a0'],[0.236,'#f0616d'],[0.382,'#ff9f43'],[0.5,'#27ad75'],[0.618,'#19c39a'],[0.786,'#36b9cc'],[1,'#8b93a0'],[1.272,'#5b8cff'],[1.618,'#b39dff']];
+const FIB_X = [[0,'#8b93a0'],[0.382,'#ff9f43'],[0.618,'#27ad75'],[1,'#36b9cc'],[1.272,'#5b8cff'],[1.618,'#b39dff'],[2,'#f0616d'],[2.618,'#cc79a7']];
+function fibFigures(levels, y0, dy, v0, dv, xL, xR){   // bands, lines and labels; level r sits at y0 + dy*r
+  const out = [], inside = xL < 118;
+  for (let i = 1; i < levels.length; i++) { const a = y0 + dy * levels[i - 1][0], b = y0 + dy * levels[i][0];
+    out.push({type:'rect', ignoreEvent:true, attrs:{x:xL, y:Math.min(a, b), width:xR - xL, height:Math.abs(b - a)}, styles:{style:'fill', color:hexA(levels[i][1], 0.07)}}); }
+  let lastY = null;
+  for (const [r, col] of levels) {
+    const y = y0 + dy * r;
+    out.push({type:'line', attrs:{coordinates:[{x:xL, y}, {x:xR, y}]}, styles:{color:col, size:1, style:'solid'}});
+    if (lastY != null && Math.abs(y - lastY) < 12) continue;   // no labels on top of each other
+    lastY = y;
+    out.push({type:'text', ignoreEvent:true, attrs:{x: inside ? xL + 4 : xL - 6, y: inside ? y - 2 : y, text:`${r}  ${axisNum(v0 + dv * r)}`, align: inside ? 'left' : 'right', baseline: inside ? 'bottom' : 'middle'},
+      styles:{color:col, backgroundColor:'transparent', borderSize:0, paddingLeft:0, paddingRight:0, paddingTop:0, paddingBottom:0, size:11, family:CF, weight:500}});
+  }
+  return out;
+}
+const guide = c => ({type:'line', attrs:{coordinates:c}, styles:{color:'#6b7280', size:1, style:'dashed', dashedValue:[4,4]}});
+K.registerOverlay({   // 1 = where the move starts, 0 = where it ends (TradingView's order); lines run on to the right
+  name:'fibonacciLine', totalStep:3, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true,
+  createPointFigures:({overlay, coordinates:c, bounding}) => {
+    const P = overlay.points; if (c.length < 2 || !P[1] || P[1].value == null) return [];
+    const xL = Math.min(c[0].x, c[1].x), xR = Math.max(bounding.width, xL + 60);
+    return [...fibFigures(FIB_R, c[1].y, c[0].y - c[1].y, P[1].value, P[0].value - P[1].value, xL, xR), guide(c)];
+  }
+});
+K.registerOverlay({   // move start, move end, pullback: targets measured from the pullback
+  name:'fibExt', totalStep:4, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true,
+  createPointFigures:({overlay, coordinates:c, bounding}) => {
+    const P = overlay.points; if (c.length < 2) return []; if (c.length < 3 || !P[2]) return [guide(c)];
+    const xL = Math.min(c[1].x, c[2].x), xR = Math.max(bounding.width, xL + 60);
+    return [...fibFigures(FIB_X, c[2].y, c[1].y - c[0].y, P[2].value, P[1].value - P[0].value, xL, xR), guide(c)];
+  }
+});
+K.registerOverlay({
+  name:'ellipse', totalStep:3, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true,
+  createPointFigures:({coordinates:c}) => {
+    if (c.length < 2) return [];
+    const cx = (c[0].x + c[1].x) / 2, cy = (c[0].y + c[1].y) / 2, rx = Math.abs(c[1].x - c[0].x) / 2, ry = Math.abs(c[1].y - c[0].y) / 2;
+    return [{type:'polygon', attrs:{coordinates:Array.from({length:48}, (_, i) => ({x: cx + rx * Math.cos(i * Math.PI / 24), y: cy + ry * Math.sin(i * Math.PI / 24)}))}, styles:{style:'stroke_fill'}}];
+  }
+});
+K.registerOverlay({   // average price paid since the clicked candle, weighted by volume
+  name:'avwap', totalStep:2, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:false,
+  createPointFigures:({chart:ch, overlay, coordinates:c, bounding, xAxis, yAxis}) => {
+    const t0 = overlay.points[0] && overlay.points[0].timestamp; if (!t0 || !xAxis || !yAxis || !c[0]) return [];
+    const L = ch.getDataList(), step = curTfMs(), pts = []; let pv = 0, vv = 0, last = null;
+    for (let i = 0; i < L.length; i++) { const d = L[i]; if (d.timestamp + step <= t0) continue;
+      pv += (d.high + d.low + d.close) / 3 * (d.volume || 0); vv += d.volume || 0; if (!vv) continue;
+      last = pv / vv; pts.push({x: xAxis.convertToPixel(i), y: yAxis.convertToPixel(last)}); }
+    if (pts.length < 2) return [];
+    const e = pts[pts.length - 1];
+    return [{type:'line', attrs:{coordinates:pts}}, tag(Math.min(e.x, bounding.width - 4), e.y - 6, 'AVWAP ' + axisNum(last), '#2a2f38', 'right', 'bottom')];
+  }
+});
+for (const t of ['long', 'short']) K.registerOverlay({name:t, totalStep:2, createPointFigures:() => []});   // one click, becomes a 'position' (placePosition)
 K.registerOverlay({
   name:'arrow', totalStep:3, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true,
+  performEventMoveForDrawing:flatDraw, performEventPressedMove:flatDrag,
   createPointFigures:({overlay, coordinates:c}) => {
     if (c.length < 2) return [];
     const [a, b] = c, ang = Math.atan2(b.y - a.y, b.x - a.x), L = 12, col = ovColor(overlay);
@@ -691,7 +818,7 @@ K.registerOverlay({
       tag((a.x + b.x) / 2, d >= 0 ? y - 4 : y + hh + 4, `${fmtSigned(d)} (${fmtPct(pct)}) · ${bars} bars`, `rgb(${col})`, 'center', d >= 0 ? 'bottom' : 'top')];
   }
 });
-// Position: click entry, then target, then stop
+// Position: points are entry, target, stop. Drag any of them; the box is as wide as the farthest one.
 K.registerOverlay({
   name:'position', totalStep:4, needDefaultPointFigure:true, needDefaultXAxisFigure:true, needDefaultYAxisFigure:true,
   createPointFigures:({overlay, coordinates:c}) => {
@@ -706,7 +833,7 @@ K.registerOverlay({
       const rr = Math.abs(P[1].value - entry) / Math.max(1e-12, Math.abs(entry - P[2].value));
       out.push(tag(x0 + w / 2, e.y, (P[1].value > entry ? 'Long' : 'Short') + ' · R:R ' + rr.toFixed(2), '#2a2f38'));
     }
-    out.push({type:'line', attrs:{coordinates:[{x:x0, y:e.y}, {x:x1, y:e.y}]}, styles:{color:'#a3aab5'}});
+    out.splice(out.findIndex(f => f.type === 'text') < 0 ? 0 : out.findIndex(f => f.type === 'text'), 0, {type:'line', attrs:{coordinates:[{x:x0, y:e.y}, {x:x1, y:e.y}]}, styles:{color:'#a3aab5'}});   // under the labels
     return out;
   }
 });
@@ -772,7 +899,7 @@ function drawAlerts(){
   if (mode !== 'kc') return;
   const id = idOf(curItem());
   for (const a of M().alerts || []) if (a.on && idOf(a.it) === id)
-    chart.createOverlay({name:'horizontalStraightLine', groupId:'alert', lock:true, points:[{timestamp:Date.now(), value:a.price}],
+    chart.createOverlay({name:'horizontalStraightLine', groupId:'alert', lock:true, onRightClick:e => { e.preventDefault && e.preventDefault(); return false; }, points:[{timestamp:Date.now(), value:a.price}],
       styles:{line:{color:'#ff9f1a', size:1, style:'dashed', dashedValue:[6,4]}, point:{radius:0, borderSize:0}}});
 }
 function renderAlerts(){
@@ -1240,6 +1367,18 @@ function barEnd(ts){
   if (tf === '1M') { const d = new Date(ts); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1); }
   return ts + TFI[tf].ms;
 }
+// dates people read: "16 Dec", "Dec", "2026"; daily and longer candles always use their UTC date, like the exchanges
+const MON = 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+function fmtDate({dateTimeFormat, timestamp, template, type}){
+  const s = K.utils.formatDate(dateTimeFormat, timestamp, 'YYYY-MM-DD HH:mm'), [d, t] = s.split(' '), [y, m, day] = d.split('-').map(Number);
+  if (type !== 'xAxis') return `${day} ${MON[m - 1]} ${y}` + (TFI[M().tf].ms < 864e5 ? ' ' + t : '');
+  if (template === 'YYYY') return String(y);
+  if (template === 'YYYY-MM') return m === 1 ? String(y) : MON[m - 1];
+  if (template === 'MM-DD') return day + ' ' + MON[m - 1];
+  return K.utils.formatDate(dateTimeFormat, timestamp, template);
+}
+const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+chart.setFormatter({formatDate:fmtDate});
 function countdown(ms){
   if (!(ms > 0)) return '';
   const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
@@ -1362,6 +1501,7 @@ function openChart(){
   $('#loading').hidden = false;
   const px = prices[id] && prices[id].p;
   chart.setSymbol({ticker: it.n, pricePrecision: decimalsFor(px || 1), volumePrecision: 2, _id: id, _seq: seq});
+  chart.setTimezone(TFI[tf].ms >= 864e5 ? 'UTC' : LOCAL_TZ);
   chart.setPeriod(TFI[tf].p);
   if (!chart.__loader) { chart.setDataLoader(loader); chart.__loader = true; }
   restoreDrawings(id);
@@ -1467,41 +1607,134 @@ function buildIndicators(){
 // ---------- drawings ----------
 let restoring = false;
 let tool = 'cursor', magnet = false, drawLock = false, drawHidden = false, sticky = false, selId = null;
+let lastPt = {x:0, y:0};   // last pointer position, for the right-click menu
+for (const t of ['pointerdown', 'contextmenu']) addEventListener(t, e => { lastPt = {x:e.clientX, y:e.clientY}; }, true);
 function overlayCallbacks(){
   return {
     onDrawEnd: ({overlay:o}) => {
-      if (o.name === 'simpleAnnotation') { const t = prompt('Text', ''); if (t) chart.overrideOverlay({id:o.id, extendData:t}); else chart.removeOverlay({id:o.id}); }
-      saveDrawings();
-      if (sticky) startDraw(tool); else setTool('cursor');
+      if (o.name === 'long' || o.name === 'short') setTimeout(() => placePosition(o), 0);
+      else if (o.name === 'simpleAnnotation') setTimeout(() => editText(o.id, true), 0);
+      else saveDrawings();
+      if (sticky && o.name !== 'simpleAnnotation') setTimeout(() => startDraw(tool), 0); else setTool('cursor');
       return false; },
     onPressedMoveEnd: () => { saveDrawings(); return false; },
     onRemoved: () => { saveDrawings(); return false; },
     onSelected: ({overlay:o}) => { selectedOverlay(o.id); return false; },
     onDeselected: () => { selectedOverlay(null); return false; },
-    onDoubleClick: ({overlay:o}) => { if (o.name === 'simpleAnnotation') { const t = prompt('Text', o.extendData || ''); if (t != null) { chart.overrideOverlay({id:o.id, extendData:t}); saveDrawings(); } } return false; },
+    onDoubleClick: ({overlay:o}) => { if (o.name === 'simpleAnnotation') editText(o.id); return false; },
+    // the chart library deletes on right click; open a menu instead
+    onRightClick: e => {
+      const o = e.overlay;
+      if (o.currentStep !== -1) { setTimeout(() => setTool('cursor'), 0); return true; }
+      e.preventDefault && e.preventDefault(); ctxAt = Date.now(); selectedOverlay(o.id); drawingMenu(o.id); return true; },
   };
 }
-function startDraw(name){ chart.createOverlay({name, groupId:'u', mode: magnet || coarse ? 'strong_magnet' : 'normal', lock: drawLock, visible: !drawHidden, ...overlayCallbacks()}); }
+const getDraw = id => chart.getOverlays({id})[0];
+// style of the last edited drawing, used for the next one
+let dStyle = null; try { dStyle = JSON.parse(localStorage.getItem('charts.dstyle')); } catch {}
+if (dStyle && !HEX.test(dStyle.color || '')) dStyle = null;
+const NO_STYLE = new Set(['fibonacciLine', 'fibExt', 'measure', 'position', 'long', 'short']);
+function startDraw(name){ chart.createOverlay({name, groupId:'u', mode: magnet ? 'strong_magnet' : coarse ? 'weak_magnet' : 'normal', lock: drawLock, visible: !drawHidden,
+  styles: dStyle && !NO_STYLE.has(name) ? styleOf(dStyle) : undefined, ...overlayCallbacks()}); }
 function setTool(name){
-  if (tool !== 'cursor' && name !== tool) chart.getOverlays({groupId:'u'}).forEach(o => { if (o.currentStep > 0) chart.removeOverlay({id:o.id}); });
+  if (name === 'avwap' && noVol(curItem())) { toast('Anchored VWAP needs volume, and this chart has none', 2200); name = 'cursor'; }
+  chart.getOverlays({groupId:'u'}).forEach(o => { if (o.currentStep !== -1) chart.removeOverlay({id:o.id}); });
   tool = name;
+  const g = TOOL_GROUPS.findIndex(x => x.includes(name)), gb = g >= 0 && $(`.tool[data-grp="${g}"]`);
+  if (gb) { gb.dataset.tool = name; gb.title = toolTitle(name); gb.innerHTML = svg(ICON[name]); }
   document.querySelectorAll('.tool[data-tool]').forEach(b => b.classList.toggle('on', b.dataset.tool === name));
-  if (name !== 'cursor' && mode === 'kc') { startDraw(name); if (isPhone()) toast('Tap the chart to place points', 1600); }
+  if (name !== 'cursor' && mode === 'kc') { startDraw(name); if (isPhone()) toast(name === 'long' || name === 'short' ? 'Tap your entry' : 'Tap the chart to place points', 1600); }
 }
+const toolTitle = n => TOOL_LABEL[n] + (TOOL_KEYS[n] ? ' (' + TOOL_KEYS[n] + ')' : '');
+// long/short: one click sets the entry; stop = 1.5 x the average candle range, target = twice the stop
+function placePosition(o){
+  const p = o.points[0], L = chart.getDataList(); chart.removeOverlay({id:o.id});
+  if (!p || p.value == null || !L.length) return;
+  const v = p.value, risk = Math.min(autoAtr(L.slice(-120)) * 1.5 || v * 0.03, v * 0.5), dir = o.name === 'long' ? 1 : -1;
+  const vis = chart.getVisibleRange(), w = Math.max(8, Math.round((vis.to - vis.from) * 0.16)), t0 = p.timestamp ?? L[L.length - 1].timestamp, t1 = t0 + w * curTfMs();
+  const id = chart.createOverlay({name:'position', groupId:'u', points:[{timestamp:t0, value:v}, {timestamp:t1, value:v + dir * risk * 2}, {timestamp:t1, value:v - dir * risk}], lock:drawLock, visible:!drawHidden, ...overlayCallbacks()});
+  saveDrawings(); if (id) selectedOverlay(id);
+}
+function editText(id, isNew){
+  const o = getDraw(id); if (!o) return;
+  const old = $('.txted'); if (old) old.blur();
+  const c = chart.convertToPixel([{timestamp:o.points[0].timestamp, value:o.points[0].value}], {paneId:'candle_pane', absolute:true})[0] || {};
+  const inp = h('input', {class:'txted', maxlength:'200', placeholder:'Type, then Enter', 'aria-label':'Text on the chart'}); inp.value = typeof o.extendData === 'string' ? o.extendData : '';
+  const st = $('#stage'); inp.style.left = Math.max(118, Math.min(st.clientWidth - 118, c.x || 0)) + 'px'; inp.style.top = Math.max(44, (c.y || 0) - 6) + 'px';
+  let done = false;
+  const end = keep => { if (done) return; done = true; const t = inp.value.trim(); inp.remove(); if (!getDraw(id)) return;
+    if (keep && t) chart.overrideOverlay({id, extendData:t}); else if (isNew || (keep && !t)) chart.removeOverlay({id});
+    saveDrawings(); };
+  inp.onkeydown = e => { e.stopPropagation(); if (e.key === 'Enter') end(true); else if (e.key === 'Escape') end(false); };
+  inp.onblur = () => end(true);
+  st.append(inp); inp.focus();
+}
+function duplicateDrawing(id){
+  const o = getDraw(id); if (!o) return;
+  const L = chart.getDataList(), dt = curTfMs() * 3, dv = autoAtr(L.slice(-120)) * 0.6 || 0;
+  const nid = chart.createOverlay({name:o.name, groupId:'u', points:o.points.map(p => ({timestamp: p.timestamp != null ? p.timestamp + dt : undefined, value: p.value != null ? p.value + dv : undefined})),
+    extendData:o.extendData, styles: o.styles ? JSON.parse(JSON.stringify(o.styles)) : undefined, visible:!drawHidden, lock:drawLock, ...overlayCallbacks()});
+  saveDrawings(); if (nid) selectedOverlay(nid);
+}
+function lockDrawing(id){ const o = getDraw(id); if (!o) return; chart.overrideOverlay({id, lock:!o.lock}); saveDrawings(); renderDbar(); }
+// ---- undo / redo, per symbol, for this visit
+const hist = {};
+const histOf = id => hist[id] || (hist[id] = {u:[], r:[]});
+function undoDraw(redo){
+  const sym = chart.getSymbol(), id = sym && sym._id; if (!id || mode !== 'kc') return;
+  const H = histOf(id), from = redo ? H.r : H.u; if (!from.length) return toast(redo ? 'Nothing to redo' : 'Nothing to undo', 1200);
+  setTool('cursor'); (redo ? H.u : H.r).push(JSON.stringify((S.draws[id] && S.draws[id].o) || []));
+  S.draws[id] = {t: Date.now(), o: JSON.parse(from.pop())};
+  putDrawings(id); persist(); schedulePush();
+}
+// ---- right-click menus
+let ctxAt = 0;
+function ctxMenu(items){
+  closeMenu(); const m = h('div', {class:'menu', id:'menu'});
+  for (const x of items) m.append(x ? h('button', {class:'mi' + (x.danger ? ' danger' : ''), onclick:() => { closeMenu(); x.fn(); }}, h('span', {style:'display:flex', svg:svg(ICON[x.icon])}), x.label, x.key ? h('kbd', {text:x.key}) : null) : h('hr'));
+  document.body.append(m);
+  m.style.left = Math.max(8, Math.min(lastPt.x + 2, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = Math.max(8, Math.min(lastPt.y + 2, innerHeight - m.offsetHeight - 8)) + 'px';
+  setTimeout(() => document.addEventListener('pointerdown', function off(e){ if (m.contains(e.target)) return; m.remove(); document.removeEventListener('pointerdown', off, true); }, true), 0);
+}
+function drawingMenu(id){
+  const o = getDraw(id); if (!o) return;
+  ctxMenu([
+    ...(o.name === 'simpleAnnotation' ? [{icon:'edit', label:'Edit text', fn:() => editText(id)}] : []),
+    ...(/horizontal|priceLine/.test(o.name) ? [{icon:'bell', label:'Alert at this line', fn:() => openAlertDlg(o.points[0].value)}] : []),
+    {icon:'copy', label:'Duplicate', key:'Ctrl+D', fn:() => duplicateDrawing(id)},
+    {icon:'lock', label:o.lock ? 'Unlock' : 'Lock', fn:() => lockDrawing(id)}, null,
+    {icon:'trash', label:'Delete', key:'Del', danger:true, fn:() => { selId = id; deleteSelected(); }},
+  ]);
+}
+function chartMenu(){
+  const r = $('#kc').getBoundingClientRect(), v = (chart.convertFromPixel([{x:lastPt.x - r.left, y:lastPt.y - r.top}], {paneId:'candle_pane', absolute:true})[0] || {}).value;
+  const id = chart.getSymbol() && chart.getSymbol()._id, H = histOf(id), ok = v != null && isFinite(v) && v > 0;
+  ctxMenu([
+    ...(ok ? [{icon:'bell', label:'Alert at ' + axisNum(v), fn:() => openAlertDlg(v)},
+      {icon:'horizontalStraightLine', label:'Horizontal line at ' + axisNum(v), fn:() => { chart.createOverlay({name:'horizontalStraightLine', groupId:'u', points:[{timestamp:chart.getDataList().slice(-1)[0].timestamp, value:v}], styles: dStyle ? styleOf(dStyle) : undefined, lock:drawLock, visible:!drawHidden, ...overlayCallbacks()}); saveDrawings(); }}, null] : []),
+    ...(H.u.length ? [{icon:'undo', label:'Undo drawing', key:'Ctrl+Z', fn:() => undoDraw()}] : []),
+    ...(H.r.length ? [{icon:'redo', label:'Redo drawing', key:'Ctrl+Y', fn:() => undoDraw(true)}] : []),
+    {icon:'jump', label:'Reset view', key:'Alt+R', fn:resetView},
+  ]);
+}
+$('#kc').addEventListener('contextmenu', e => { e.preventDefault(); if (coarse) return; setTimeout(() => { if (mode === 'kc' && tool === 'cursor' && Date.now() - ctxAt > 150) chartMenu(); }, 0); });
 // toolbar for the selected drawing: colour, width, dashed, lock, delete
 const DCOLS = ['#e6b259','#e6e9ee','#2962ff','#27ad75','#f0616d','#b39dff'];
 const WIDTHS = [1, 1.5, 2, 3];
 function selectedOverlay(id){ selId = id; renderDbar(); }
 function drawStyle(o){ const l = (o.styles && o.styles.line) || {}; return {color: l.color || '#e6b259', size: l.size || 1.5, dashed: l.style === 'dashed'}; }
-function setDrawStyle(o, patch){
-  const s = {...drawStyle(o), ...patch}, c = s.color;
-  chart.overrideOverlay({id:o.id, styles:{
+const styleOf = s => { const c = s.color; return {
     line:{color:c, size:s.size, style: s.dashed ? 'dashed' : 'solid', dashedValue:[5,4]},
     point:{color:c, activeColor:c},
     polygon:{color:hexA(c, 0.1), borderColor:c, borderSize:s.size, borderStyle: s.dashed ? 'dashed' : 'solid'},
     rect:{color:hexA(c, 0.1), borderColor:c},
     text:{color: isLight(c) ? '#08090c' : '#ffffff', backgroundColor:c, borderColor:c},
-  }});
+  }; };
+function setDrawStyle(o, patch, live){   // live = still dragging in the colour picker: show it, save when done
+  const s = {...drawStyle(o), ...patch};
+  chart.overrideOverlay({id:o.id, styles:styleOf(s)});
+  if (live) return;
+  dStyle = /simpleAnnotation|priceLine/.test(o.name) ? {size:1.5, dashed:false, ...dStyle, color:s.color} : s; try { localStorage.setItem('charts.dstyle', JSON.stringify(s)); } catch {}
   saveDrawings(); renderDbar();
 }
 function renderDbar(){
@@ -1509,11 +1742,17 @@ function renderDbar(){
   const o = selId && mode === 'kc' ? chart.getOverlays({id:selId})[0] : null;
   if (!o) { bar.hidden = true; return; }
   const s = drawStyle(o);
+  if (!NO_STYLE.has(o.name)) {
   for (const c of DCOLS) bar.append(h('button', {class:'sw' + (c === s.color ? ' on' : ''), title:'Colour', onclick:() => setDrawStyle(o, {color:c})}, h('i', {style:'background:' + c})));
-  bar.append(h('span', {class:'sep'}),
+  const pick = h('input', {type:'color', title:'Any colour', 'aria-label':'Any colour', oninput:e => setDrawStyle(o, {color:e.target.value}, true), onchange:e => setDrawStyle(o, {color:e.target.value})}); pick.value = s.color;
+  bar.append(h('span', {class:'sw pick' + (DCOLS.includes(s.color) ? '' : ' on')}, h('i'), pick), h('span', {class:'sep'}),
     h('button', {class:'tb num', title:'Line width', text: s.size + 'px', onclick:() => setDrawStyle(o, {size: WIDTHS[(WIDTHS.indexOf(s.size) + 1) % WIDTHS.length]})}),
-    h('button', {class:'tb' + (s.dashed ? ' on' : ''), title:'Dashed line', svg:svg('<path d="M3 12h4M10 12h4M17 12h4"/>'), onclick:() => setDrawStyle(o, {dashed:!s.dashed})}),
-    h('button', {class:'tb' + (o.lock ? ' on' : ''), title: o.lock ? 'Unlock' : 'Lock', svg:svg(ICON.lock), onclick:() => { chart.overrideOverlay({id:o.id, lock:!o.lock}); saveDrawings(); renderDbar(); }}),
+    h('button', {class:'tb' + (s.dashed ? ' on' : ''), title:'Dashed line', svg:svg('<path d="M3 12h4M10 12h4M17 12h4"/>'), onclick:() => setDrawStyle(o, {dashed:!s.dashed})}));
+  }
+  bar.append(
+    ...(o.name === 'simpleAnnotation' ? [h('button', {class:'tb', title:'Edit text', svg:svg(ICON.edit), onclick:() => editText(o.id)})] : []),
+    h('button', {class:'tb', title:'Duplicate (Ctrl+D)', svg:svg(ICON.copy), onclick:() => duplicateDrawing(o.id)}),
+    h('button', {class:'tb' + (o.lock ? ' on' : ''), title: o.lock ? 'Unlock' : 'Lock', svg:svg(ICON.lock), onclick:() => lockDrawing(o.id)}),
     ...(/horizontal|priceLine/.test(o.name) ? [h('button', {class:'tb', title:'Alert at this line', svg:svg(ICON.bell), onclick:() => openAlertDlg(o.points[0].value)})] : []),
     h('button', {class:'tb del', title:'Delete (Del)', svg:svg(ICON.trash), onclick:deleteSelected}));
   bar.hidden = false;
@@ -1521,17 +1760,21 @@ function renderDbar(){
 function saveDrawings(){
   if (mode !== 'kc' || restoring) return;
   const sym = chart.getSymbol(); const id = sym && sym._id; if (!id) return;
-  const list = chart.getOverlays({groupId:'u'}).filter(o => o.currentStep === -1 && o.points.length)
+  const list = chart.getOverlays({groupId:'u'}).filter(o => o.currentStep === -1 && o.points.length && o.name !== 'long' && o.name !== 'short' && !(o.name === 'simpleAnnotation' && !o.extendData))
     .map(o => ({name:o.name, points:o.points.map(p => ({timestamp:p.timestamp, value:p.value})), extendData: typeof o.extendData === 'string' ? o.extendData : o.extendData && typeof o.extendData === 'object' ? JSON.parse(JSON.stringify(o.extendData)) : undefined,
       styles: o.styles && typeof o.styles === 'object' ? JSON.parse(JSON.stringify(o.styles)) : undefined, lock: o.lock || undefined}));
   const prev = S.draws[id];
   if (prev && JSON.stringify(prev.o) === JSON.stringify(list)) return;
+  const H = histOf(id); H.u.push(JSON.stringify((prev && prev.o) || [])); H.r = []; if (H.u.length > 60) H.u.shift();
   S.draws[id] = {t: Date.now(), o: list};
   persist(); schedulePush();
 }
 function restoreDrawings(id){
+  clearAuto(); drawAlerts(); putDrawings(id);
+}
+function putDrawings(id){
   restoring = true;
-  chart.removeOverlay({groupId:'u'}); clearAuto(); drawAlerts();
+  chart.removeOverlay({groupId:'u'});
   selectedOverlay(null);
   const d = S.draws[id]; if (!d || !Array.isArray(d.o)) { restoring = false; return; }
   for (const o of d.o) {
@@ -1815,7 +2058,7 @@ async function majorBars(it, fallback){
       if (j.length < 1000) break; end = r[0].timestamp - 1; } } catch { bars = bars && bars.length ? bars : null; } }
   else if (okxInst(it)) { try { bars = await okxBars(okxInst(it), '1Dutc', 2000); } catch {} }
   else if (it.k === 'dex') { try { bars = (await SRC.gecko(it, '1D')).rows; } catch {} }
-  else if (proxyOf(it)) { try { bars = (await SRC.proxy(it, '1D')).rows; } catch {} }
+  else if (proxyOf(it)) { try { bars = (await SRC.proxy(it, '1D')).rows.slice(-3000); } catch {} }
   majorCache[key] = bars && bars.length > 60 ? bars : null;
   return majorCache[key] || fallback;
 }
@@ -2675,13 +2918,19 @@ function setAuto(on){ M().auto = on; touchMeta(); const b = $('.tool[data-auto]'
 
 function buildTools(){
   const box = $('#tools'); box.textContent = '';
-  for (const [name, label] of TOOLS) {
-    if (name === 'segment') box.append(h('button', {class:'tool' + (M().auto ? ' on' : ''), 'data-auto':'1', title:'Auto draw: choose what it shows (Alt+A turns it on/off)',
-      svg:svg('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/>'), onclick:e => autoMenu(e.currentTarget)}));
-    if (['segment','horizontalStraightLine','parallelStraightLine','brush','arrow'].includes(name)) box.append(h('hr'));
-    box.append(h('button', {class:'tool' + (name === tool ? ' on' : ''), 'data-tool':name, title:label, svg:svg(ICON[name]), onclick:() => setTool(name)}));
-  }
-  box.append(h('hr'));
+  const autoB = () => h('button', {class:'tool' + (M().auto ? ' on' : ''), 'data-auto':'1', title:'Auto draw: choose what it shows (Alt+A turns it on/off)',
+    svg:svg('<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/>'), onclick:e => autoMenu(e.currentTarget)});
+  const toolB = (name, x) => h('button', {class:'tool' + (name === tool ? ' on' : ''), 'data-tool':name, title:toolTitle(name), svg:svg(ICON[name]), ...x});
+  box.append(toolB('cursor', {onclick:() => setTool('cursor')}), autoB(), h('hr'));
+  if (isPhone()) {
+    box.append(h('button', {class:'tool', title:'Undo', svg:svg(ICON.undo), onclick:() => undoDraw()}), h('button', {class:'tool', title:'Redo', svg:svg(ICON.redo), onclick:() => undoDraw(true)}), h('hr'));
+    for (const g of TOOL_GROUPS) { for (const n of g) box.append(toolB(n, {onclick:() => setTool(n)})); box.append(h('hr')); }
+  } else TOOL_GROUPS.forEach((g, i) => {
+    const first = g.includes(tool) ? tool : g[0], open = e => { e.preventDefault(); e.stopPropagation(); toolFly(e.currentTarget.closest('.tgrp'), g); };
+    const b = toolB(first, {'data-grp':String(i), onclick:e => setTool(e.currentTarget.dataset.tool), oncontextmenu:open});
+    box.append(h('div', {class:'tgrp'}, b, h('button', {class:'more', title:'More tools', 'aria-label':'More tools', onclick:open})));
+  });
+  if (!isPhone()) box.append(h('hr'));
   const mag = h('button', {class:'tool', title:'Magnet: snap to candle prices', svg:svg(ICON.magnet), onclick:() => {
     magnet = !magnet; mag.classList.toggle('on', magnet); chart.overrideOverlay({groupId:'u', mode: magnet ? 'weak_magnet' : 'normal'}); toast(magnet ? 'Magnet on' : 'Magnet off', 1200); }});
   const stick = h('button', {class:'tool', title:'Stay in drawing mode', svg:svg(ICON.sticky), onclick:() => {
@@ -2695,13 +2944,24 @@ function buildTools(){
     if (confirm('Remove all drawings on ' + curItem().n + '?')) { chart.removeOverlay({groupId:'u'}); saveDrawings(); } }});
   box.append(mag, stick, lock, eye, del);
 }
+function toolFly(anchor, g){
+  const r = anchor.getBoundingClientRect(), was = lastPt; lastPt = {x:r.right + 4, y:r.top - 4};
+  ctxMenu(g.map(n => ({icon:n, label:TOOL_LABEL[n], key:TOOL_KEYS[n], fn:() => setTool(n)}))); lastPt = was;
+}
+matchMedia('(max-width:820px)').addEventListener('change', () => { if (tool !== 'cursor') setTool('cursor'); magnet = sticky = drawLock = false; if (drawHidden) { drawHidden = false; chart.overrideOverlay({groupId:'u', visible:true}); } buildTools(); });
 function deleteSelected(){ if (selId) { chart.removeOverlay({id:selId}); selectedOverlay(null); saveDrawings(); } }
 document.addEventListener('keydown', e => {
   const dlgOpen = !$('#searchDlg').hidden || !$('#indDlg').hidden || !$('#setDlg').hidden || !$('#alertDlg').hidden;
   if (e.key === 'Escape' && dlgOpen) { closeDlgs(); return; }
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openSearch(''); return; }
   if (/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-  if (e.key === 'Escape') { selectedOverlay(null); setTool('cursor'); return; }
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !dlgOpen && mode === 'kc') {
+    const k = e.key.toLowerCase();
+    if (k === 'z') { e.preventDefault(); undoDraw(e.shiftKey); return; }
+    if (k === 'y') { e.preventDefault(); undoDraw(true); return; }
+    if (k === 'd' && selId) { e.preventDefault(); duplicateDrawing(selId); return; }
+  }
+  if (e.key === 'Escape') { closeMenu(); selectedOverlay(null); setTool('cursor'); return; }
   if (dlgOpen) return;
   const ALT = {h:'horizontalStraightLine', t:'segment', f:'fibonacciLine', v:'verticalStraightLine', r:1, l:1, p:1, a:1};
   const ak = e.code && e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.key.toLowerCase();
