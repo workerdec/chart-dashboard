@@ -107,6 +107,11 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
 .menu .mi kbd{margin-left:auto;padding-left:18px;font:inherit;font-size:11px;color:var(--faint)}
 .menu .mi.danger,.menu .mi.danger svg.i{color:var(--down)}
 .menu hr{border:0;border-top:1px solid var(--line2);margin:4px 0}
+.pxed{padding:8px;display:grid;gap:6px;min-width:210px}
+.pxed label{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--t2);font-size:12px;padding-left:4px}
+.pxed input{width:124px;height:32px;padding:0 8px;border-radius:5px;border:1px solid var(--line2);background:var(--pane);color:var(--t1);font:inherit;font-size:16px;font-variant-numeric:tabular-nums;text-align:right;outline:none}
+.pxed input:focus{border-color:var(--accent)}
+.menu .go{justify-content:center;background:var(--accent);color:#fff;font-weight:600}.menu .go:hover{background:var(--accent)}
 .txted{position:absolute;z-index:8;transform:translate(-50%,-100%);width:220px;height:34px;padding:0 10px;border-radius:6px;border:1px solid var(--accent);background:var(--raised);color:var(--t1);font:inherit;font-size:16px;outline:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 
 /* auto analysis summary */
@@ -564,6 +569,7 @@ const ICON = {
   copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
   undo:'<path d="M8 5L4 9l4 4"/><path d="M4 9h10a5 5 0 0 1 0 10h-3"/>',
   redo:'<path d="M16 5l4 4-4 4"/><path d="M20 9H10a5 5 0 0 0 0 10h3"/>',
+  price:'<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M8 10v4M6.5 10h3M6.5 14h3M13 14h4"/>',
   edit:'<path d="M4 20l1-4L16 5l3 3L8 19z"/>',
   bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
@@ -1379,6 +1385,13 @@ function fmtDate({dateTimeFormat, timestamp, template, type}){
 }
 const LOCAL_TZ = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 chart.setFormatter({formatDate:fmtDate});
+// The library puts a time that falls inside a candle on the NEXT candle, so drawings moved by up to a month on 1W/1M.
+// A point belongs to the candle that contains it. (_chartStore is internal: the library version is pinned to 10.1.0.)
+{ const st = chart._chartStore;
+  if (st && typeof st.timestampToDataIndex === 'function') { const orig = st.timestampToDataIndex.bind(st);
+    st.timestampToDataIndex = t => { const L = st.getDataList(), n = L.length;
+      if (!n || t < L[0].timestamp || t >= L[n - 1].timestamp) return orig(t);
+      let lo = 0, hi = n - 1; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (L[m].timestamp <= t) lo = m; else hi = m; } return lo; }; } }
 function countdown(ms){
   if (!(ms > 0)) return '';
   const s = Math.floor(ms / 1000), d = Math.floor(s / 86400), hh = Math.floor(s % 86400 / 3600), mm = Math.floor(s % 3600 / 60), ss = s % 60;
@@ -1395,7 +1408,7 @@ function applyScale(){
   chart.overrideYAxis({paneId:'candle_pane', name:M().scale, createTicks:yTicks});
   $('#logBtn').classList.toggle('on', M().scale === 'logarithm'); $('#pctBtn').classList.toggle('on', M().scale === 'percentage');
 }
-function setScale(s){ M().scale = M().scale === s ? 'normal' : s; touchMeta(); applyScale(); }
+function setScale(s){ M().scale = M().scale === s ? 'normal' : s; touchMeta(); applyScale(); runAuto(); }
 $('#logBtn').onclick = () => setScale('logarithm');
 $('#pctBtn').onclick = () => setScale('percentage');
 
@@ -1614,10 +1627,10 @@ function overlayCallbacks(){
     onDrawEnd: ({overlay:o}) => {
       if (o.name === 'long' || o.name === 'short') setTimeout(() => placePosition(o), 0);
       else if (o.name === 'simpleAnnotation') setTimeout(() => editText(o.id, true), 0);
-      else saveDrawings();
+      else { tidy(o); saveDrawings(); }
       if (sticky && o.name !== 'simpleAnnotation') setTimeout(() => startDraw(tool), 0); else setTool('cursor');
       return false; },
-    onPressedMoveEnd: () => { saveDrawings(); return false; },
+    onPressedMoveEnd: ({overlay:o}) => { tidy(o); saveDrawings(); return false; },
     onRemoved: () => { saveDrawings(); return false; },
     onSelected: ({overlay:o}) => { selectedOverlay(o.id); return false; },
     onDeselected: () => { selectedOverlay(null); return false; },
@@ -1676,6 +1689,43 @@ function duplicateDrawing(id){
     extendData:o.extendData, styles: o.styles ? JSON.parse(JSON.stringify(o.styles)) : undefined, visible:!drawHidden, lock:drawLock, ...overlayCallbacks()});
   saveDrawings(); if (nid) selectedOverlay(nid);
 }
+// clicked prices keep the decimals the chart shows
+function tidy(o){
+  const d = (chart.getSymbol() || {}).pricePrecision; if (d == null || o.name === 'brush') return;
+  const P = o.points.map(p => p.value == null ? p : {...p, value:+p.value.toFixed(d)});
+  if (P.some((p, i) => p.value !== o.points[i].value)) chart.overrideOverlay({id:o.id, points:P});
+}
+const PT_NAMES = {position:['Entry', 'Target', 'Stop'], segment:['Start', 'End'], arrow:['From', 'To'], fibonacciLine:['Start (1)', 'End (0)'], fibExt:['Start', 'End', 'Pullback'], rectZone:['Side 1', 'Side 2'], ellipse:['Side 1', 'Side 2']};
+const hasPrices = o => !['brush', 'verticalStraightLine', 'avwap', 'long', 'short'].includes(o.name) && o.points.length <= 3 && o.points.every(p => p.value != null);
+function priceEdit(id){
+  const o = getDraw(id); if (!o) return; closeMenu();
+  const m = h('form', {class:'menu pxed', id:'menu'}), nm = o.points.length === 1 ? ['Price'] : PT_NAMES[o.name] || o.points.map((_, i) => 'Point ' + (i + 1)), d = (chart.getSymbol() || {}).pricePrecision;
+  const ins = o.points.map((p, i) => { const x = h('input', {type:'text', inputmode:'decimal', autocomplete:'off'}); x.value = String(+p.value.toFixed(d ?? 8)); m.append(h('label', null, h('span', {text:nm[i]}), x)); return x; });
+  m.append(h('button', {type:'submit', class:'go', text:'Set'}));
+  m.onsubmit = e => { e.preventDefault(); const v = ins.map(x => Number(x.value.replace(/[,\s]/g, '')));
+    const bad = v.findIndex(x => !isFinite(x) || x <= 0); if (bad >= 0) { ins[bad].focus(); toast('Enter a price above 0', 1600); return; }
+    m.remove(); if (!getDraw(id)) return; chart.overrideOverlay({id, points:o.points.map((p, i) => ({...p, value:v[i]}))}); saveDrawings(); };
+  m.onkeydown = e => { e.stopPropagation(); if (e.key === 'Escape') m.remove(); };
+  document.body.append(m);
+  const r = $('#dbar').getBoundingClientRect(), below = r.bottom + 6 + m.offsetHeight < innerHeight - 60;
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + 'px'; m.style.top = (below ? r.bottom + 6 : r.top - m.offsetHeight - 6) + 'px';
+  if (!coarse) { ins[0].focus(); ins[0].select(); }
+  setTimeout(() => document.addEventListener('pointerdown', function off(e){ if (m.contains(e.target)) return; m.remove(); document.removeEventListener('pointerdown', off, true); }, true), 0);
+}
+// arrow keys move the selected drawing: one pixel up/down (Shift = 10), one candle left/right
+let nudgeT = 0;
+function nudge(id, key, big){
+  const o = getDraw(id); if (!o || o.lock) return;
+  const L = chart.getDataList(), px = big ? 10 : 1, dir = key === 'ArrowUp' ? -1 : key === 'ArrowDown' ? 1 : 0, dx = (key === 'ArrowRight' ? 1 : key === 'ArrowLeft' ? -1 : 0) * (big ? 10 : 1), opt = {paneId:'candle_pane', absolute:true}, st = chart._chartStore;
+  const P = o.points.map(p => { const q = {...p};
+    if (dir && p.value != null) { const y = chart.convertToPixel([{timestamp:p.timestamp, value:p.value}], opt)[0].y, v = chart.convertFromPixel([{x:0, y:y + dir * px}], opt)[0].value; if (v != null) q.value = v; }
+    if (dx && p.timestamp != null && st) { const t = st.dataIndexToTimestamp(st.timestampToDataIndex(p.timestamp) + dx); if (t != null) { q.timestamp = t; delete q.dataIndex; } }
+    return q; });
+  if (!L.length) return; chart.overrideOverlay({id, points:P}); clearTimeout(nudgeT); nudgeT = setTimeout(() => { const o = getDraw(id); if (o) tidy(o); saveDrawings(); }, 350);   // one undo step per burst
+}
+// hold Ctrl while placing a point: it snaps to the candle's open/high/low/close
+for (const t of ['keydown', 'keyup']) addEventListener(t, e => { if (e.key !== 'Control' || e.repeat || tool === 'cursor' || mode !== 'kc') return;
+  const o = chart.getOverlays({groupId:'u'}).find(x => x.currentStep !== -1); if (o) chart.overrideOverlay({id:o.id, mode: magnet || t === 'keydown' ? 'strong_magnet' : coarse ? 'weak_magnet' : 'normal'}); });
 function lockDrawing(id){ const o = getDraw(id); if (!o) return; chart.overrideOverlay({id, lock:!o.lock}); saveDrawings(); renderDbar(); }
 // ---- undo / redo, per symbol, for this visit
 const hist = {};
@@ -1701,6 +1751,7 @@ function drawingMenu(id){
   ctxMenu([
     ...(o.name === 'simpleAnnotation' ? [{icon:'edit', label:'Edit text', fn:() => editText(id)}] : []),
     ...(/horizontal|priceLine/.test(o.name) ? [{icon:'bell', label:'Alert at this line', fn:() => openAlertDlg(o.points[0].value)}] : []),
+    ...(hasPrices(o) ? [{icon:'price', label:'Exact price', fn:() => priceEdit(id)}] : []),
     {icon:'copy', label:'Duplicate', key:'Ctrl+D', fn:() => duplicateDrawing(id)},
     {icon:'lock', label:o.lock ? 'Unlock' : 'Lock', fn:() => lockDrawing(id)}, null,
     {icon:'trash', label:'Delete', key:'Del', danger:true, fn:() => { selId = id; deleteSelected(); }},
@@ -1751,6 +1802,7 @@ function renderDbar(){
   }
   bar.append(
     ...(o.name === 'simpleAnnotation' ? [h('button', {class:'tb', title:'Edit text', svg:svg(ICON.edit), onclick:() => editText(o.id)})] : []),
+    ...(hasPrices(o) ? [h('button', {class:'tb', title:'Exact price', svg:svg(ICON.price), onclick:() => priceEdit(o.id)})] : []),
     h('button', {class:'tb', title:'Duplicate (Ctrl+D)', svg:svg(ICON.copy), onclick:() => duplicateDrawing(o.id)}),
     h('button', {class:'tb' + (o.lock ? ' on' : ''), title: o.lock ? 'Unlock' : 'Lock', svg:svg(ICON.lock), onclick:() => lockDrawing(o.id)}),
     ...(/horizontal|priceLine/.test(o.name) ? [h('button', {class:'tb', title:'Alert at this line', svg:svg(ICON.bell), onclick:() => openAlertDlg(o.points[0].value)})] : []),
@@ -1916,25 +1968,33 @@ function autoLevels(b, piv, tol, last, atr){
   const pick = kind => out.filter(l => l.kind === kind && l.rate >= 0.6).sort((a, c) => c.score - a.score).slice(0, 2);
   return [...pick('res'), ...pick('sup')];
 }
-// trendlines: try every pair of recent pivots, keep the line price has respected up to now
-function autoTrend(b, ps, tol, side, atr){
+// average range around each candle, so an old swing is judged by the volatility of its own time
+function autoAtrAt(b, n = 14){ const out = new Array(b.length); let a = 0;
+  for (let i = 0; i < b.length; i++) { const p = i ? b[i - 1].close : b[i].open, tr = Math.max(b[i].high - b[i].low, Math.abs(b[i].high - p), Math.abs(b[i].low - p)); a = i ? a + (tr - a) / Math.min(i + 1, n) : tr; out[i] = a; } return out; }
+// trendlines: every pair of swings is tried. A line counts when separate swings stop at it and candles do not close through it.
+// lg = the chart uses a log axis, where a straight line is straight in log(price)
+function autoTrend(b, piv, side, lg){
+  const T = 0.35, C0 = 0.35, minT = 3, maxD = 4, gap = 4, from = 0.15;   // in average ranges / candles / share of the window
+  const n = b.length, lo = side === 'lo', f = lg ? Math.log : (x => x), g = lg ? Math.exp : (x => x), last = b[n - 1].close, A0 = autoAtrAt(b);
+  const u = b.map((x, i) => A0[i] / (lg ? x.close : 1));   // one average range, in axis units
+  const ps = piv.filter(p => p.i > n * from).map(p => ({i:p.i, v:p.v, y:f(p.v)})), cl = b.map(x => f(x.close)), wk = b.map(x => f(lo ? x.low : x.high));
   let best = null;
-  const n = b.length, recent = ps.filter(p => p.i > n * 0.3);
-  for (let a = 0; a < recent.length; a++) for (let c = a + 1; c < recent.length; c++) {
-    const A = recent[a], C = recent[c]; if (C.i - A.i < 5) continue;
-    const s = (C.v - A.v) / (C.i - A.i), at = i => A.v + (i - A.i) * s;
-    let bad = 0, ok = true;
-    for (let i = A.i; i < n; i++) {
-      const y = at(i), x = b[i];
-      if (side === 'lo' ? x.close < y - tol * 0.5 : x.close > y + tol * 0.5) { if (++bad > 1) { ok = false; break; } }
+  for (let a = 0; a < ps.length; a++) for (let c = a + 1; c < ps.length; c++) {
+    const A = ps[a], C = ps[c]; if (C.i - A.i < 8) continue;
+    const s = (C.y - A.y) / (C.i - A.i), y = i => A.y + (i - A.i) * s;
+    const dist = Math.abs(y(n - 1) - cl[n - 1]) / u[n - 1]; if (dist > maxD) continue;
+    let bad = 0, pierce = 0, brk = -1;
+    for (let i = A.i + 1; i < n; i++) {
+      const over = (lo ? y(i) - cl[i] : cl[i] - y(i)) / u[i], w = (lo ? y(i) - wk[i] : wk[i] - y(i)) / u[i];
+      if (over > C0) { if (i >= n - 4) { if (brk < 0) brk = i; } else { bad++; break; } }   // a close through it: only allowed right now (a fresh break)
+      else if (w > 0.6) pierce++;
     }
-    if (!ok) continue;
-    const hits = ps.filter(p => p.i >= A.i && Math.abs(p.v - at(p.i)) < tol * 0.6), touches = hits.length;
-    if (touches < 3 && !(touches === 2 && C.i > n * 0.8)) continue;
-    const dist = Math.abs(at(n - 1) - b[n - 1].close) / atr; if (dist > 5) continue;
-    const span = (n - A.i) / n;
-    const score = touches * 3 + span * 2 - bad * 1.5 - dist * 0.6;
-    if (!best || score > best.score) best = {A, C, s, at, touches, score, last: hits[hits.length - 1].i};
+    if (bad) continue;
+    let touches = 0, dev = 0, lt = -99; 
+    for (const p of ps) { if (p.i < A.i) continue; const d = Math.abs(p.y - y(p.i)) / u[p.i]; if (d <= T) { if (p.i - lt >= gap) touches++; dev += d; lt = p.i; } }
+    if (touches < minT) continue;
+    const span = (lt - A.i) / n, score = touches * 2 + Math.min(span, 0.5) * 4 - dev / touches * 3 - pierce * 0.7 - dist * 0.5 - (n - lt) / n * 3;
+    if (!best || score > best.score) best = {A, C, s: (g(y(n - 1)) - A.v) / (n - 1 - A.i), at: i => g(y(i)), touches, score, last: lt, fresh: brk >= 0};
   }
   return best;
 }
@@ -2023,19 +2083,25 @@ function autoPatterns(b, piv, tol, sup, res, atr){
       why: done ? 'broke neckline ' + fmtNum(neck) + (target > 0 ? ', target ' + fmtNum(target) : '') : 'confirms on a close ' + (top ? 'below ' : 'above ') + fmtNum(neck)});
   };
   hs(H, L, true); hs(L, H, false);
-  // bull / bear flag: a sharp move (pole) then a tight pause that has not given back half of it
-  let fl = null;
-  for (let e = n - 5; e >= n - 30 && e > 16; e--) for (let s = e - 3; s >= e - 15 && s >= 0; s--) {
-    const hgt = b[e].close - b[s].close; if (Math.abs(hgt) < atr * 4) continue;
-    const cons = b.slice(e + 1); if (cons.length < 4) continue;
+  // bull / bear flag: a sharp one-way move (pole, 2-12 candles) then a tight pause that gives back less than half of it
+  let fl = null; const A0 = autoAtrAt(b);
+  for (let e = n - 5; e >= n - 26 && e > 14; e--) for (let s = e - 2; s >= e - 12 && s >= 1; s--) for (const up of [true, false]) {
+    const p0 = up ? b[s].low : b[s].high, p1 = up ? b[e].high : b[e].low, hgt = p1 - p0, H0 = Math.abs(hgt), a0 = A0[s - 1];
+    if ((hgt > 0) !== up || H0 < a0 * 4) continue;
+    let path = 0, ext = p0, give = 0, clean = true;
+    for (let i = s; i <= e; i++) { if (i > s) path += Math.abs(b[i].close - b[i - 1].close);
+      if (up ? b[i].low < p0 || b[i].high > p1 : b[i].high > p0 || b[i].low < p1) { clean = false; break; }   // the pole runs from its real low to its real high
+      if (i > s) give = Math.max(give, up ? ext - b[i].low : b[i].high - ext); ext = up ? Math.max(ext, b[i].high) : Math.min(ext, b[i].low); }
+    if (!clean || give > H0 * 0.35 || Math.abs(b[e].close - b[s].close) < path * 0.65) continue;
+    if (Math.abs(b[(s + e) >> 1].close - p0) < H0 * 0.3) continue;   // still sideways halfway: the move starts later
+    const cons = b.slice(e + 1); if (cons.length < 4 || cons.length > Math.max(8, (e - s) * 3)) continue;
     const hi = Math.max(...cons.map(x => x.high)), lo = Math.min(...cons.map(x => x.low));
-    if (hi - lo > Math.abs(hgt) * 0.5) continue;
-    const retr = hgt > 0 ? (b[e].close - lo) / hgt : (hi - b[e].close) / -hgt; if (retr > 0.5) continue;
-    const sc = Math.abs(hgt) / atr - cons.length * 0.05;
-    if (!fl || sc > fl.sc) fl = {s, e, hgt, hi, lo, sc};
+    if (hi - lo > H0 * 0.5 || (up ? p1 - lo : hi - p1) > H0 * 0.5 || (up ? hi > p1 + a0 * 0.3 : lo < p1 - a0 * 0.3)) continue;
+    const sc = H0 / a0 - (e - s) * 0.1 - cons.length * 0.05;
+    if (!fl || sc > fl.sc) fl = {s, e, hgt, hi, lo, sc, p0, p1};
   }
   if (fl) { const up = fl.hgt > 0, target = up ? fl.hi + fl.hgt : fl.lo + fl.hgt;
-    out.push({name: up ? 'Bull flag' : 'Bear flag', i:fl.e, v: up ? b[fl.e].high : b[fl.e].low, flag:fl, target, why:'pole ' + fmtPct(fl.hgt / b[fl.s].close * 100) + (target > 0 ? ', target ' + fmtNum(target) : '')}); }
+    out.push({name: up ? 'Bull flag' : 'Bear flag', i:fl.e, v: up ? b[fl.e].high : b[fl.e].low, flag:fl, target, why:'pole ' + fmtPct(fl.hgt / fl.p0 * 100) + (target > 0 ? ', target ' + fmtNum(target) : '')}); }
   const keep = (a, c) => { const A = out.find(x => x.name === a), C = out.find(x => x.name === c); if (A && C) out.splice(out.indexOf(A.i < C.i ? A : C), 1); };
   keep('Double top', 'Double bottom'); keep('Head and shoulders', 'Inverse head and shoulders');
   const BULL = /bottom|Inverse|Bull flag|Falling wedge|Ascending triangle/, BEAR = /Double top|^Head|Bear flag|Rising wedge|Descending triangle/;
@@ -2511,7 +2577,7 @@ function runAuto(){
   };
   const pctAway = v => pctShort((v - last) / last * 100);
   const few = n < 40;   // too little history for trendlines and patterns (levels and structure still work)
-  const sup = few ? null : autoTrend(b, piv.lo, tol, 'lo', atr), res = few ? null : autoTrend(b, piv.hi, tol, 'hi', atr);
+  const lg = M().scale === 'logarithm', fine = autoPivots(b, 3), sup = few ? null : autoTrend(b, fine.lo, 'lo', lg), res = few ? null : autoTrend(b, fine.hi, 'hi', lg);
   const pats = cat.pat && !few ? autoPatterns(b, piv, tol, sup, res, atr) : [];
   const taken = new Set(); for (const p of pats) for (const q of [...(p.peaks || []), ...(p.shoulders || [])]) for (let j = -2; j <= 2; j++) taken.add(q.i + j);
   // right-side zone labels: shift one left when two would sit on top of each other
@@ -2571,7 +2637,7 @@ function runAuto(){
       ['LS', 'Head', 'RS'].forEach((l, j) => add('autoMark', [pt(p.shoulders[j].i, p.shoulders[j].v)], AUTO.pat, {l, up:p.top}));
     }
     if (p.flag) { const f = p.flag;
-      add('autoLine', [pt(f.s, b[f.s].close), pt(f.e, b[f.e].close)], AUTO.pat, {l:p.name, seg:1, w:2});
+      add('autoLine', [pt(f.s, f.p0), pt(f.e, f.p1)], AUTO.pat, {l:p.name, seg:1, w:2});
       add('autoShade', [pt(f.e + 1, f.hi), pt(n - 1, f.hi), pt(n - 1, f.lo), pt(f.e + 1, f.lo)], AUTO.pat, {}); }
     if (targetAhead(p, last, b))
       add('autoTarget', [pt(n - 1, p.target)], AUTO.pat, {l:'Target ' + fmtNum(p.target) + '  ' + pctAway(p.target)});
@@ -2669,7 +2735,7 @@ async function autoThin(all, it){
   }
   autoDC = 'pat';
   if (cat.pat) {
-    const sup = autoTrend(b, piv.lo, tol, 'lo', atr), res = autoTrend(b, piv.hi, tol, 'hi', atr);
+    const lg = M().scale === 'logarithm', fine = autoPivots(b, 3), sup = autoTrend(b, fine.lo, 'lo', lg), res = autoTrend(b, fine.hi, 'hi', lg);
     for (const p of autoPatterns(b, piv, tol, sup, res, atr)) {
       if (targetAhead(p, last, b)) add('autoTarget', [{timestamp:tN, value:p.target}], AUTO.pat, {l:'Target ' + fmtNum(p.target) + '  ' + pctAway(p.target)});
       autoInfo.push({c:AUTO.pat, t:p.name, d:p.why + ' (' + used + ')' + (targetHit(p, last, b) ? ', target already reached' : ''), pat:true});
@@ -2819,7 +2885,7 @@ function autoTip0(d){
     if (/^Fib/.test(l)) return ['Fib pullback zone (0.5 to 0.618)', 'After a big move, pullbacks often stop in this zone before the move continues. Traders call it the golden pocket.'];
     if (/^Cycle low/.test(l)) return ['Cycle low', 'The lowest price in the long-term history. The last big support.'];
     if (/^High/.test(l)) return ['Highest price so far', 'The top of this pair\'s history. The first big resistance on the way up.'];
-    const sTxt = e.s ? ' Strength ' + e.s + '% (' + strWord(e.s) + '): based on how many times price touched it, how often it held, how much volume traded there and how recent it is.' : '';
+    const sTxt = e.s ? ' Strength ' + e.s + '% (' + strWord(e.s) + '): based on how many times price touched it, how often it held, how much volume traded there and how recent it is. It describes the past: in our test on 26 coins, strong levels held no more often than weak ones.' : '';
     const fTxt = /flipped/.test(l) ? ' Flipped: price just broke through it, so it switched sides.' : '';
     if (/^R /.test(l)) return ['Resistance ' + l.slice(2).split(' · ')[0], 'Sellers pushed price down from here before. Price often stalls or turns down here again. A close above it turns it into support.' + fTxt + sTxt];
     if (/^S /.test(l)) return ['Support ' + l.slice(2).split(' · ')[0], 'Buyers held price up here before. Price often bounces here again. A close under it turns it into resistance.' + fTxt + sTxt];
@@ -2969,6 +3035,7 @@ document.addEventListener('keydown', e => {
     if (ak === 'a') setAuto(!M().auto); else if (ak === 'r') resetView(); else if (ak === 'l') setScale('logarithm'); else if (ak === 'p') setScale('percentage'); else if (mode === 'kc') setTool(ALT[ak]); return; }
   if ((e.key === 'Delete' || e.key === 'Backspace') && selId) { deleteSelected(); e.preventDefault(); }
   else if (e.key === '/') { e.preventDefault(); openInd(); }
+  else if (selId && /^Arrow/.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); nudge(selId, e.key, e.shiftKey); }
   else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.ctrlKey && !e.altKey) {
     const w = M().watch, i = w.findIndex(x => idOf(x) === idOf(curItem())); if (!w.length) return;
     e.preventDefault(); select(w[(i + (e.key === 'ArrowDown' ? 1 : -1) + w.length) % w.length]);
