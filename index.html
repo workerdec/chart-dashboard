@@ -114,6 +114,33 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
 .menu .go{justify-content:center;background:var(--accent);color:#fff;font-weight:600}.menu .go:hover{background:var(--accent)}
 .txted{position:absolute;z-index:8;transform:translate(-50%,-100%);width:220px;height:34px;padding:0 10px;border-radius:6px;border:1px solid var(--accent);background:var(--raised);color:var(--t1);font:inherit;font-size:16px;outline:none;box-shadow:0 8px 24px rgba(0,0,0,.5)}
 
+/* day trade tab */
+.dt{padding:12px;font-size:12.5px;line-height:1.4}
+.dt .st{display:flex;align-items:flex-start;gap:10px}
+.dt .st div{flex:1;min-width:0}
+.dt .st b{display:block;font-size:14px;font-weight:600;color:var(--t1)}
+.dt .st small{display:block;font-size:12px;color:var(--t2);margin-top:2px}
+.dt .st button{flex:none;padding:6px 0}
+.dt h4{font-size:12px;font-weight:600;color:var(--t2);margin:18px 0 4px;display:flex;justify-content:space-between}
+.dt h4 span{font-weight:400;color:var(--t3)}
+.dt .ck{display:grid;grid-template-columns:18px minmax(0,1fr) auto;align-items:center;gap:0 6px;min-height:28px;border-bottom:1px solid var(--line)}
+.dt .ck span{color:var(--t2)}.dt .ck b{font-weight:500;color:var(--t1);text-align:right}
+.dt .ck i{font-style:normal;font-weight:700;color:var(--t3)}.dt .ck i.y{color:#3fcf8e}.dt .ck i.n{color:#f0616d}
+.dt .f{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+.dt .f label{color:var(--t3);font-size:11.5px}
+.dt .f input{display:block;width:100%;height:32px;margin-top:3px;padding:0 8px;border-radius:5px;border:1px solid var(--line2);background:var(--gutter);color:var(--t1);font:inherit;font-size:14px;font-variant-numeric:tabular-nums;outline:none}
+.dt .f input:focus{border-color:var(--accent)}
+.dt .res{margin-top:10px;font-variant-numeric:tabular-nums;color:var(--t2)}.dt .res b{color:var(--t1);font-weight:600}
+.dt .res .big{display:block;font-size:20px;line-height:26px}
+.dt .bs{display:flex;gap:8px;margin-top:10px}.dt .bs .btn{flex:1;padding:0 6px;font-size:12.5px;white-space:nowrap}
+.dt .f .btn{display:block;width:100%;height:32px;margin-top:3px}
+.dt .btn[disabled]{opacity:.45;cursor:default}
+.dt .jr{display:grid;grid-template-columns:52px 1fr auto 24px;align-items:center;gap:6px;height:28px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;color:var(--t2)}
+.dt .jr button{height:24px;color:var(--t3);display:flex;align-items:center;justify-content:center}.dt .jr button svg{width:13px;height:13px}
+.dt .up{color:#3fcf8e!important}.dt .down{color:#f0616d!important}
+.dt p{margin:8px 0 0;color:var(--t3);font-size:12px}.dt p.warn{color:#e6b259}
+@media (max-width:820px){.dt .f input{font-size:16px;height:40px}.dt .bs .btn{height:38px}.dt .f .btn{height:40px}.dt .jr button{width:32px;height:32px}}
+
 /* auto analysis summary */
 .autoinfo{position:absolute;z-index:5;right:76px;top:8px;max-width:360px;background:rgba(15,17,21,.94);border:1px solid var(--line2);border-radius:8px;font-size:12px;box-shadow:0 8px 24px rgba(0,0,0,.45)}
 .ai-h{display:flex;align-items:center;gap:8px;height:30px;padding:0 4px 0 10px;white-space:nowrap}
@@ -323,9 +350,9 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
 #autoBtn.on{color:var(--accent2);background:var(--active)}
 .amenu .am-main{height:38px;gap:10px;color:var(--t1)}
 .amenu .am-main b{font-weight:600}.amenu .am-main small{margin-left:auto;color:var(--faint);font-size:11px}
-.amenu .sw{width:30px;height:17px;border-radius:9px;background:var(--line2);position:relative;flex:none;transition:background .15s}
-.amenu .sw i{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#c9ccd3;transition:left .15s}
-.amenu .sw.on{background:#2962ff}.amenu .sw.on i{left:15px;background:#fff}
+.amenu .sw,.dt .sw{display:block;width:30px;height:17px;border-radius:9px;background:var(--line2);position:relative;flex:none;transition:background .15s}
+.amenu .sw i,.dt .sw i{position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#c9ccd3;transition:left .15s}
+.amenu .sw.on,.dt .sw.on{background:#2962ff}.amenu .sw.on i,.dt .sw.on i{left:15px;background:#fff}
 .amenu .am-s{font-size:10.5px;color:var(--faint);text-transform:uppercase;letter-spacing:.05em;padding:8px 12px 4px;border-top:1px solid var(--line);margin-top:4px}
 .amenu .am-r{gap:10px;height:31px;color:var(--t1)}
 .amenu .am-r.dim{opacity:.55}
@@ -465,13 +492,14 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
   </footer>
   <aside class="wp" id="wp">
     <div class="wtop">
-      <div class="wtabs"><button class="on" id="tabWl">Watchlist</button><button id="tabAl">Alerts</button></div><span class="grow"></span>
+      <div class="wtabs"><button class="on" id="tabWl">Watchlist</button><button id="tabAl">Alerts</button><button id="tabDt">Day trade</button></div><span class="grow"></span>
       <button class="tb m-only" id="editBtn">Edit</button>
       <button class="tb" id="wAdd" title="Add symbol"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
     </div>
     <div class="wcols"><span>Symbol</span><span>Last</span><span>Chg%</span></div>
     <div class="wl" id="wl"></div>
     <div class="wl" id="al" hidden></div>
+    <div class="wl dt" id="dt" hidden></div>
     <div class="det" id="det"></div>
   </aside>
   <nav class="tabs" id="tabs">
@@ -518,6 +546,7 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
 <script src="https://cdn.jsdelivr.net/npm/klinecharts@10.1.0/dist/umd/klinecharts.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://s3.tradingview.com/tv.js" async></script>
+<script src="orb.js?v=1"></script>
 <script>
 (() => {
 'use strict';
@@ -949,7 +978,7 @@ const DEF_META = () => ({
     mk('CRYPTOCAP','TOTAL','Market','Crypto market cap'), mk('CAPITALCOM','DXY','Market','Dollar index'),
     mk('RUS','BR1!','Market','Brent oil futures'), mk('OANDA','SPX500USD','Market','S&P 500','SP500'),
     mk('NASDAQ','NDX','Market','Nasdaq 100'), mk('TVC','GOLD','Market','Gold'), mk('TVC','SILVER','Market','Silver'),
-    mk('NASDAQ','NVDA','Market','Nvidia'),
+    mk('NASDAQ','NVDA','Market','Nvidia'), mk('NASDAQ','ANT','Market','Anthropic'),
     ...MINE.map(t => mk('BINANCE', t + 'USDT', 'My tokens', 'Binance')),
   ],
   closed: {},
@@ -996,6 +1025,9 @@ function cleanMeta(m){
     for (const [sym, n] of [['SILVER','Silver'], ['GOLD','Gold']]) if (!m.watch.some(w => PROXY[w.s] === sym)) m.watch.splice(i + 1, 0, mk('TVC', sym, 'Market', n));
     m.addMetals = 1; }
   if (!m.addNvda) { if (!m.watch.some(w => PROXY[w.s] === 'NVDA')) { let i = -1; m.watch.forEach((w, j) => { if (w.g === 'Market') i = j; }); m.watch.splice(i + 1, 0, mk('NASDAQ', 'NVDA', 'Market', 'Nvidia')); } m.addNvda = 1; }
+  if (!m.addAnt) { if (!m.watch.some(w => PROXY[w.s] === 'ANT')) { let i = -1; m.watch.forEach((w, j) => { if (w.g === 'Market') i = j; }); m.watch.splice(i + 1, 0, mk('NASDAQ', 'ANT', 'Market', 'Anthropic')); } m.addAnt = 1; }
+  m.orb = m.orb === true;
+  m.orbLog = (Array.isArray(m.orbLog) ? m.orbLog : []).filter(x => x && isFinite(x.r) && typeof x.day === 'string' && x.e > 0 && x.p > 0);
   if (!m.addNear) { if (!m.watch.some(w => w.s === 'BINANCE:NEARUSDT')) m.watch.push(mk('BINANCE', 'NEARUSDT', 'My tokens', 'Binance')); m.addNear = 1; }
   if (!m.pal5) { for (const x of m.ind) x.c = x.c.map(c => OLD[String(c).toLowerCase()] || c); m.pal5 = 1; }
   return m;
@@ -1051,7 +1083,7 @@ const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&l
 function toast(msg, ms = 3200){ const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms); }
 
 // ---------- icons ----------
-const MACRO_IC = {'USDT.D':['#26a17b','₮'], 'BTC.D':['#f7931a','₿'], 'TOTAL':['#2962ff','Σ'], 'TOTAL2':['#2962ff','Σ'], 'TOTAL3':['#2962ff','Σ'], 'DXY':['#2e7d32','$'], 'BR1!':['#455a64','B'], 'SP500':['#c62828','S'], 'NDX':['#0996c7','N'], 'NVDA':['#76b900','N'], 'IXIC':['#0996c7','N'], 'GOLD':['#c9a227','Au'], 'SILVER':['#8e9aa6','Ag']};
+const MACRO_IC = {'USDT.D':['#26a17b','₮'], 'BTC.D':['#f7931a','₿'], 'TOTAL':['#2962ff','Σ'], 'TOTAL2':['#2962ff','Σ'], 'TOTAL3':['#2962ff','Σ'], 'DXY':['#2e7d32','$'], 'BR1!':['#455a64','B'], 'SP500':['#c62828','S'], 'NDX':['#0996c7','N'], 'NVDA':['#76b900','N'], 'ANT':['#d97757','A'], 'QQQ':['#0996c7','Q'], 'IXIC':['#0996c7','N'], 'GOLD':['#c9a227','Au'], 'SILVER':['#8e9aa6','Ag']};
 function baseOf(it){ if (it.k === 'dex') return it.n.split('/')[0];
   const sym = it.s.split(':')[1] || ''; return sym.replace(/(USDT|USDC|FDUSD|USD|BTC|ETH)$/, '') || sym; }
 const TVLOGO = 'https://s3-symbol-logo.tradingview.com/';
@@ -1059,7 +1091,7 @@ const LOGO_FIX = {   // symbols whose logo isn't at the usual address
   'USDT.D': TVLOGO + 'crypto/XTVCUSDT--big.svg', 'BTC.D': TVLOGO + 'crypto/XTVCBTC--big.svg',
   'TOTAL': TVLOGO + 'crypto-total-market-cap--big.svg', 'TOTAL3': TVLOGO + 'crypto-total-market-cap--big.svg',
   'BR1!': TVLOGO + 'crude-oil--big.svg',
-  'DXY': TVLOGO + 'indices/u-s-dollar-index--big.svg', 'SP500': TVLOGO + 'indices/s-and-p-500--big.svg', 'NDX': TVLOGO + 'indices/nasdaq-100--big.svg', 'IXIC': TVLOGO + 'indices/nasdaq-composite--big.svg', 'GOLD': TVLOGO + 'metal/gold--big.svg', 'SILVER': TVLOGO + 'metal/silver--big.svg', 'NVDA': TVLOGO + 'nvidia--big.svg',
+  'DXY': TVLOGO + 'indices/u-s-dollar-index--big.svg', 'SP500': TVLOGO + 'indices/s-and-p-500--big.svg', 'NDX': TVLOGO + 'indices/nasdaq-100--big.svg', 'IXIC': TVLOGO + 'indices/nasdaq-composite--big.svg', 'GOLD': TVLOGO + 'metal/gold--big.svg', 'SILVER': TVLOGO + 'metal/silver--big.svg', 'NVDA': TVLOGO + 'nvidia--big.svg', 'ANT': TVLOGO + 'anthropic--big.svg',
   'WAL': 'https://coin-images.coingecko.com/coins/images/54914/large/Walrus_Token_Full_Color_200x200.png',
 };
 function logoUrls(it, b){
@@ -1106,13 +1138,13 @@ function okxInst(it){
 }
 // Symbols the browser can't load itself (no CORS); the sync worker builds the candles (/bars)
 const PROXY = {'CRYPTOCAP:USDT.D':'USDT.D', 'NASDAQ:NDX':'NDX', 'NASDAQ:IXIC':'IXIC', 'TVC:NDX':'NDX', 'TVC:IXIC':'IXIC',
-  'TVC:GOLD':'GOLD', 'OANDA:XAUUSD':'GOLD', 'COMEX:GC1!':'GOLD', 'TVC:SILVER':'SILVER', 'NASDAQ:NVDA':'NVDA', 'NVDA':'NVDA', 'OANDA:XAGUSD':'SILVER', 'COMEX:SI1!':'SILVER',
+  'TVC:GOLD':'GOLD', 'OANDA:XAUUSD':'GOLD', 'COMEX:GC1!':'GOLD', 'TVC:SILVER':'SILVER', 'NASDAQ:NVDA':'NVDA', 'NVDA':'NVDA', 'NASDAQ:ANT':'ANT', 'NASDAQ:QQQ':'QQQ', 'OANDA:XAGUSD':'SILVER', 'COMEX:SI1!':'SILVER',
   'CRYPTOCAP:BTC.D':'BTC.D', 'CRYPTOCAP:ETH.D':'ETH.D', 'CRYPTOCAP:TOTAL':'TOTAL', 'CRYPTOCAP:TOTAL2':'TOTAL2', 'CRYPTOCAP:TOTAL3':'TOTAL3',
   'CAPITALCOM:DXY':'DXY', 'TVC:DXY':'DXY', 'RUS:BR1!':'BRENT', 'TVC:UKOIL':'BRENT', 'ICEEUR:BRN1!':'BRENT', 'TVC:USOIL':'WTI', 'NYMEX:CL1!':'WTI',
   'OANDA:SPX500USD':'SPX', 'SP:SPX':'SPX', 'TVC:SPX':'SPX'};
 const CMC_SYMS = new Set(['USDT.D', 'BTC.D', 'ETH.D', 'TOTAL', 'TOTAL2', 'TOTAL3']);   // no volume, value is % or USD cap
 const noVol = it => CMC_SYMS.has(proxyOf(it));
-const PROXY_SRC = {'USDT.D':['CoinMarketCap','USDT mcap ÷ total · CoinMarketCap'], NDX:['Nasdaq','Nasdaq index · Yahoo data'], IXIC:['Nasdaq','Nasdaq index · Yahoo data'], GOLD:['COMEX','Gold futures · Yahoo data'], SILVER:['COMEX','Silver futures · Yahoo data'], NVDA:['Nasdaq','Nvidia stock · Yahoo data'],
+const PROXY_SRC = {'USDT.D':['CoinMarketCap','USDT mcap ÷ total · CoinMarketCap'], NDX:['Nasdaq','Nasdaq index · Yahoo data'], IXIC:['Nasdaq','Nasdaq index · Yahoo data'], GOLD:['COMEX','Gold futures · Yahoo data'], SILVER:['COMEX','Silver futures · Yahoo data'], NVDA:['Nasdaq','Nvidia stock · Yahoo data'], ANT:['Nasdaq','Anthropic stock · Yahoo data'], QQQ:['Nasdaq','Nasdaq 100 fund · Yahoo data'],
   'BTC.D':['CoinMarketCap','BTC dominance · CoinMarketCap'], 'ETH.D':['CoinMarketCap','ETH dominance · CoinMarketCap'], TOTAL:['CoinMarketCap','Crypto market cap · CoinMarketCap'],
   TOTAL2:['CoinMarketCap','Market cap ex BTC · CoinMarketCap'], TOTAL3:['CoinMarketCap','Market cap ex BTC & ETH · CoinMarketCap'],
   DXY:['ICE','Dollar index · Yahoo data'], BRENT:['ICE','Brent futures · Yahoo data'], WTI:['NYMEX','WTI futures · Yahoo data'], SPX:['S&P','S&P 500 index · Yahoo data']};
@@ -1517,7 +1549,7 @@ function openChart(){
   chart.setTimezone(TFI[tf].ms >= 864e5 ? 'UTC' : LOCAL_TZ);
   chart.setPeriod(TFI[tf].p);
   if (!chart.__loader) { chart.setDataLoader(loader); chart.__loader = true; }
-  restoreDrawings(id);
+  restoreDrawings(id); orbReset();
   requestAnimationFrame(() => chart.resize());
 }
 const loader = {
@@ -1534,7 +1566,7 @@ const loader = {
         $('#loading').hidden = true; $('#kc').style.visibility = ''; $('#legend').style.visibility = '';
       }
       callback(rows, {forward: more, backward: false});
-      if (type === 'init') requestAnimationFrame(() => { fitRange(); updateJump(); runAuto(); });
+      if (type === 'init') requestAnimationFrame(() => { fitRange(); updateJump(); runAuto(); drawOrb(); });
       scheduleLegend(); setTimeout(() => { positionLegend(); scheduleLegend(); }, 120);
     } catch (e) {
       if (seq !== loadSeq) return;
@@ -1553,7 +1585,7 @@ function showBanner(html, btn, fn){ const b = $('#banner'); b.textContent = ''; 
 function hideBanner(){ $('#banner').hidden = true; }
 
 function showAlt(it, msg){
-  mode = 'alt'; selectedOverlay(null); clearAuto(); $('#jumpBtn').hidden = true; $('#bot').classList.add('alt');
+  mode = 'alt'; selectedOverlay(null); clearAuto(); orbReset(); $('#jumpBtn').hidden = true; $('#bot').classList.add('alt');
   $('#kc').hidden = true; $('#loading').hidden = true; $('#tools').classList.add('off'); $('#wm').hidden = true; buildLegend();
   const box = $('#alt'); box.hidden = false; box.textContent = '';
   const tf = M().tf;
@@ -2474,7 +2506,7 @@ function tradeNote(s, ev){
 function tradeFinish(T, s){ (T.log = T.log || []).push({dir:s.dir, res:s.res || 0, st:s.st, ts:Date.now()}); T.log = T.log.slice(-30); T.cur = null; }
 // live tick (close price only, so a fresh setup can't be "hit" by the candle it was planned on)
 function tradeTick(bar){
-  if (!TRADE_TF[M().tf] || mode !== 'kc') return;
+  if (!TRADE_TF[M().tf] || mode !== 'kc' || M().orb && orbOk()) return;
   const T = TRADE[tradeKey()], s = T && T.cur; if (!s) return;
   const ev = tradeStep(s, bar.close, bar.close, bar.timestamp);
   if (!ev) return;
@@ -2598,7 +2630,7 @@ function runAuto(){
       d:'flips ' + (ms.trend > 0 ? 'down on a close below ' : 'up on a close above ') + fmtNum(ms.inval) + ' (' + pctAway(ms.inval) + ')'});
   }
   const allLv = autoLevels(b, piv, tol, last, atr), nearLv = cat.lv ? allLv : [];
-  tradeRun(b, last, atr, ms, allLv, add, ts);
+  if (!(M().orb && orbOk())) tradeRun(b, last, atr, ms, allLv, add, ts);   // the day trade tab has its own setup: never show two
   let fibZ = null;
   const closest = {}; for (const l of nearLv) if (!closest[l.kind] || Math.abs(l.v - last) < Math.abs(closest[l.kind].v - last)) closest[l.kind] = l;
   for (const l of nearLv) {
@@ -2953,6 +2985,166 @@ $('#kc').addEventListener('pointerup', ev => {
   const r = $('#kc').getBoundingClientRect(); showAutoTip(ev.clientX - r.left, ev.clientY - r.top, ev.clientX, ev.clientY);
   clearTimeout(hideAutoTip.t); hideAutoTip.t = setTimeout(hideAutoTip, 4500);
 });
+// ---------- day trade tab: opening range breakout on US stocks (rules live in orb.js) ----------
+const STOCKS = new Set(['ANT', 'NVDA']);
+const orbOk = () => mode === 'kc' && STOCKS.has(proxyOf(curItem()));
+const QQQ_IT = {k:'tv', s:'NASDAQ:QQQ', n:'QQQ', x:'Nasdaq', g:'Market'};
+const ORBD = {sym:'', seq:0, rows:[], q:[], at:0, res:null, err:'', busy:false}, orbSeen = new Set();
+const orbLocal = (() => { try { return Object.assign({acct:'', risk:'0.5'}, JSON.parse(localStorage.getItem('orb.v1') || '{}')); } catch { return {acct:'', risk:'0.5'}; } })();
+const orbForm = {entry:'', stop:'', exit:'', from:0};
+const orbMerge = (a, b) => { const m = new Map(a.map(r => [r.timestamp, r])); for (const r of b) m.set(r.timestamp, r); return [...m.values()].sort((x, y) => x.timestamp - y.timestamp); };
+function orbReset(){ ORBD.seq++; ORBD.sym = ''; ORBD.rows = []; ORBD.res = null; ORBD.err = ''; ORBD.busy = false; orbForm.entry = orbForm.stop = orbForm.exit = ''; orbForm.from = 0; chart.removeOverlay({groupId:'orb'}); renderOrb(true); if (M().orb && orbOk()) orbLoad(); }
+async function orbLoad(){
+  if (!M().orb || !orbOk() || document.hidden || ORBD.busy) return;
+  const it = curItem(), sym = proxyOf(it), seq = ORBD.seq, first = ORBD.sym !== sym, gap = !first && Date.now() - ORBD.at > 6e5;
+  ORBD.busy = true;
+  const page = (x, before) => getJSON(proxyUrl(x, '5m', before ? '&before=' + before : first || gap ? '' : '&n=3')).then(j => j.rows || []);
+  try {
+    const [a, q] = await Promise.all([page(it), page(QQQ_IT).catch(() => [])]);
+    if (seq !== ORBD.seq) return;
+    if (first && !a.length) throw new Error('empty');
+    ORBD.rows = first ? a : orbMerge(ORBD.rows, a); ORBD.q = orbMerge(ORBD.q, q); ORBD.sym = sym; ORBD.at = Date.now(); ORBD.err = '';
+    orbCompute();
+    if (first) for (let i = 0; i < 2; i++) {   // older sessions for the track record
+      const [a2, q2] = await Promise.all([page(it, ORBD.rows[0].timestamp), ORBD.q.length ? page(QQQ_IT, ORBD.q[0].timestamp).catch(() => []) : []]);
+      if (seq !== ORBD.seq) return; if (!a2.length) break;
+      ORBD.rows = orbMerge(a2, ORBD.rows); ORBD.q = orbMerge(q2, ORBD.q); orbCompute();
+    }
+  } catch { if (seq === ORBD.seq) { ORBD.err = 'Could not load 5-minute candles. Trying again.'; renderOrb(); } }
+  finally { if (seq === ORBD.seq) ORBD.busy = false; }
+}
+function orbCompute(){
+  ORBD.res = ORB.run(ORBD.rows, ORBD.q, {}, Date.now());
+  const s = orbToday(), t = s && (s.open || s.setup);
+  if (t) {
+    const key = ORBD.sym + t.ts + (s.open ? 'o' : 's');
+    if (!orbSeen.has(key)) { orbSeen.add(key);
+      if (Date.now() - t.ts < 9e5) { toast(curItem().n + (s.open ? ': retest held, ' + (t.dir > 0 ? 'long' : 'short') + ' signal at ' + fmtNum(t.entry) : ': broke ' + (t.dir > 0 ? 'above' : 'below') + ' the opening range, wait for the retest'), 9000); beep(); } }
+    if (s.open && orbForm.from !== t.ts) { orbForm.from = t.ts; orbForm.entry = t.entry.toFixed(2); orbForm.stop = t.stop.toFixed(2); orbForm.exit = ''; renderOrb(true); }
+  }
+  drawOrb(); renderOrb();
+}
+const orbToday = () => { const r = ORBD.res, s = r && r.sessions[r.sessions.length - 1]; return s && s.day === ORB.ny(Date.now()).day ? s : null; };
+function drawOrb(){
+  chart.removeOverlay({groupId:'orb'});
+  const r = ORBD.res; if (!r || !M().orb || !orbOk() || !TRADE_TF[M().tf]) return;
+  const i = r.sessions.length - 1, s = r.sessions[i], d = r.days[i], p = r.days[i - 1], L = chart.getDataList(); if (!s || !s.or || !L.length) return;
+  const add = (name, points, extendData) => chart.createOverlay({name, groupId:'orb', lock:true, visible:!drawHidden, points, extendData});
+  const tE = L[L.length - 1].timestamp, lines = [];
+  if (p) lines.push([Math.max(...p.bars.map(b => b.high)), 'Prev high'], [Math.min(...p.bars.map(b => b.low)), 'Prev low'], [p.bars[p.bars.length - 1].close, 'Prev close']);
+  add('orbDay', [{timestamp:s.or.from, value:s.or.hi}, {timestamp:s.or.from + 9e5, value:s.or.lo}, {timestamp:tE, value:s.or.hi}],
+    {hi:s.or.hi, lo:s.or.lo, lines, vwap:d.bars.map(b => [b.ts, b.vwap]), ema:d.bars.map(b => [b.ts, b.ema])});
+  const t = s.open;
+  if (t) { const g = t.dir, pc = v => pctShort((v - t.entry) / t.entry * 100), at = value => ({timestamp:t.ts, value});
+    add('autoTrade', [at(t.entry), {timestamp:tE, value:t.entry}, at(t.cur), at(t.tp1), at(t.tp1), at(t.stop)],
+      {d:g, entry:t.entry, stop:t.cur, stop0:t.stop, tp1:t.tp1, tp2:t.tp1, open:true, tp1Hit:t.tp1Hit, le:(g > 0 ? 'Long ' : 'Short ') + fmtLbl(t.entry), ls:'Stop ' + fmtLbl(t.cur) + ' · ' + pc(t.cur), l1:'', l2:'Sell half ' + fmtLbl(t.tp1) + ' · 2R' + (t.tp1Hit ? ' ✓' : '')}); }
+}
+K.registerOverlay({
+  name:'orbDay', totalStep:4, needDefaultPointFigure:false, needDefaultXAxisFigure:false, needDefaultYAxisFigure:false,
+  createPointFigures:({chart:ch, overlay, coordinates:c, bounding, xAxis, yAxis}) => {
+    const e = overlay.extendData; if (!e || c.length < 3 || !xAxis || !yAxis) return [];
+    const x0 = c[0].x, xe = Math.max(c[1].x, c[2].x + 24), yh = yAxis.convertToPixel(e.hi), yl = yAxis.convertToPixel(e.lo), out = [], C = '#5b8cff';
+    const L = ch.getDataList(), idx = new Map(); for (let i = L.length - 1; i >= 0 && L[i].timestamp >= overlay.points[0].timestamp - 9e5; i--) idx.set(L[i].timestamp, i);
+    const path = a => { const m = new Map(); for (const [t, v] of a) { const i = idx.get(Math.floor(t / curTfMs()) * curTfMs()); if (i != null) m.set(i, v); } return [...m].map(([i, v]) => ({x:xAxis.convertToPixel(i), y:yAxis.convertToPixel(v)})); };
+    out.push({type:'rect', ignoreEvent:true, attrs:{x:x0, y:Math.min(yh, yl), width:Math.max(2, c[1].x - x0), height:Math.abs(yl - yh)}, styles:{style:'fill', color:hexA(C, 0.16)}});
+    for (const y of [yh, yl]) out.push({type:'line', ignoreEvent:true, attrs:{coordinates:[{x:x0, y}, {x:xe, y}]}, styles:{color:C, size:1}});
+    for (const [a, col] of [[e.vwap, '#e6b259'], [e.ema, '#b39dff']]) { const q = path(a); if (q.length > 1) out.push({type:'line', ignoreEvent:true, attrs:{coordinates:q}, styles:{color:col, size:1.5}}); }
+    // labels: nearest-first, a label that would sit on another one is moved down
+    const used = [], lab = (y, t, col, below) => { if (y < 4 || y > bounding.height - 4) return; let yy = y + (below ? 12 : -12); while (used.some(u => Math.abs(u - yy) < 17)) yy += below ? 17 : -17; used.push(yy); out.push(atag(4, yy, t, col, 'left', 'middle')); };   // beside the line, so an alert on the same price does not cross it
+    for (const [v, t] of e.lines) { const y = yAxis.convertToPixel(v); out.push({type:'line', ignoreEvent:true, attrs:{coordinates:[{x:0, y}, {x:bounding.width, y}]}, styles:{color:'rgba(163,170,181,.45)', size:1, style:'dashed', dashedValue:[2,4]}}); }
+    lab(yh, 'Range high ' + axisNum(e.hi), C); lab(yl, 'Range low ' + axisNum(e.lo), C, yl > yh);
+    for (const [v, t] of e.lines) lab(yAxis.convertToPixel(v), t + ' ' + axisNum(v), '#8b93a0', true);
+    return out;
+  }
+});
+const orbHM = m => { m = Math.max(0, Math.round(m)); return m >= 60 ? Math.floor(m / 60) + 'h ' + m % 60 + 'm' : m + 'm'; };
+const orbClock = min => { const m = min + 570; return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0'); };
+function orbStatus(){   // [title, what to do]
+  const t = ORB.ny(Date.now()), len = ORB.lenOf(t.day), s = orbToday(), O = ORB.DEF;
+  if (ORBD.err && !ORBD.res) return ['No data', ORBD.err];
+  if (!ORBD.res) return ['Loading', 'Getting 5-minute candles.'];
+  if (!ORB.openDay(t)) return ['Market closed', 'No trading today. The chart shows the last session.'];
+  if (t.min < 0) return ['Opens in ' + orbHM(-t.min), 'The opening range is set at 9:45 New York time.'];
+  if (t.min >= len) return ['Market closed', 'Today closed at ' + orbClock(len) + ' New York time.'];
+  if (!s || t.min < 15) return ['Opening range forming', 'Do nothing until 9:45. ' + orbHM(15 - t.min) + ' left.'];
+  if (!s.or) return ['No opening range', 'The first candles of today are missing, so there is nothing to trade from.'];
+  if (Date.now() - ORBD.at > 12e4) return ['Data is late', 'Last update ' + orbHM((Date.now() - ORBD.at) / 6e4) + ' ago. Do not trade from this panel.'];
+  if (s.open) return [(s.open.dir > 0 ? 'Long' : 'Short') + ' signal from ' + fmtNum(s.open.entry), s.open.tp1Hit ? 'Half sold at 2R. Stop is at entry, exit on a 5m close past EMA 9.' : 'Stop ' + fmtNum(s.open.stop) + ', sell half at ' + fmtNum(s.open.tp1) + '.'];
+  if (s.state === 'done') return ['Done for today', 'Trade or loss limit reached.'];
+  if (s.state === 'wide') return ['Skip today', 'The opening range is too wide, so the stop would be too big.'];
+  if (s.setup) return ['Broke ' + (s.setup.dir > 0 ? 'above' : 'below') + ', wait', 'Needs a retest of ' + fmtNum(s.setup.level) + ' and a 5m close back ' + (s.setup.dir > 0 ? 'up' : 'down') + '.'];
+  if (!ORB.inWindow(t.min, len, O)) { const nx = O.windows.find(w => w[0] > t.min && w[0] < len - 30); return ['No new trades now', nx ? 'Next window opens at ' + orbClock(nx[0]) + ' New York time.' : 'No entry window left today.']; }
+  return ['Watching for a break', 'Closes in ' + orbHM(len - t.min) + '.'];
+}
+function orbTopNode(){
+  const box = h('div'), [a, b] = orbStatus();
+  box.append(h('div', {class:'st'}, h('div', null, h('b', {text:a}), h('small', {text:b})),
+    h('button', {title:'Show on the chart and check the rules', role:'switch', 'aria-label':'Day trade tools', 'aria-checked':'true', onclick:() => setOrb(false)}, h('span', {class:'sw on'}, h('i')))));
+  const r = ORBD.res, s = r && r.sessions[r.sessions.length - 1]; if (!s || !s.or || s.i == null) return box;
+  if (!TRADE_TF[M().tf]) box.append(h('div', {class:'bs'}, h('button', {class:'btn', text:'Open the 5m chart', onclick:() => setTf('5m')})));
+  const d = r.days[r.days.length - 1], bar = d.bars[s.i], mid = (s.or.hi + s.or.lo) / 2, dir = (s.open || s.setup || {dir:bar.close >= mid ? 1 : -1}).dir;
+  const c = ORB.checks(d, s.i, dir, s.or, r.mkt, ORB.DEF), up = dir > 0, live = orbToday() === s;
+  const ck = (ok, l, v) => box.append(h('div', {class:'ck'}, h('i', {class: ok == null ? '' : ok ? 'y' : 'n', text: ok == null ? '–' : ok ? '✓' : '✕'}), h('span', {text:l}), h('b', {class:'num', text:v})));
+  box.append(h('h4', null, (up ? 'Long' : 'Short') + ' checklist', h('span', {text:(live ? 'candle ' : 'last session, ') + orbClock(bar.min)})));
+  ck(c.break, up ? 'Close above range high' : 'Close below range low', fmtNum(up ? s.or.hi : s.or.lo));
+  ck(c.vwap, up ? 'Above VWAP' : 'Below VWAP', fmtNum(bar.vwap));
+  ck(c.vol ? c.volOk : null, 'Volume vs usual at this time', c.vol ? c.vol.toFixed(1) + '× (1.5×)' : 'no data');
+  ck(c.mkt, up ? 'QQQ above its VWAP' : 'QQQ below its VWAP', c.mkt == null ? 'no data' : c.mkt ? 'yes' : 'no');
+  ck(c.crosses < ORB.DEF.chop, 'Not chopping around VWAP', c.crosses + ' crosses');
+  ck(s.or.width <= s.maxOr, 'Opening range width', (s.or.width * 100).toFixed(1) + '% (max ' + (s.maxOr * 100).toFixed(1) + '%)');
+  ck(live ? ORB.inWindow(ORB.ny(Date.now()).min, s.len, ORB.DEF) : null, 'Entry window, NY', s.len < 390 ? '9:45–11:30' : '9:45–11:30, 14–15:30');
+  if (c.mkt == null) box.append(h('p', {class:'warn', text:'QQQ data is missing, so check the market yourself.'}));
+  return box;
+}
+function orbLogToday(){ const day = ORB.ny(Date.now()).day, a = M().orbLog.filter(x => x.day === day); return {n:a.length, loss:a.filter(x => x.r < 0).length}; }
+function orbCalc(out, logB){
+  const n = k => parseFloat(String(k).replace(',', '.')), a = n(orbLocal.acct), rk = n(orbLocal.risk), e = n(orbForm.entry), s = n(orbForm.stop), x = n(orbForm.exit);
+  out.textContent = ''; logB.disabled = !(e > 0 && s > 0 && x > 0 && e !== s);
+  if (!(a > 0 && rk > 0 && e > 0 && s > 0) || e === s) { out.append('Fill in account, risk, entry and stop.'); return; }
+  const z = ORB.size(a, rk, e, s), g = e > s ? 1 : -1;
+  out.append(h('b', {class:'big', text:z.shares + ' shares ' + (g > 0 ? 'long' : 'short')}), 'Costs ', h('b', {text:'$' + z.cost.toFixed(0)}), ', loses ', h('b', {class:'down', text:'$' + z.risk.toFixed(2)}), ' at the stop. Sell half at ', h('b', {class:'up', text:fmtNum(e + g * 2 * Math.abs(e - s))}), '.');
+  if (!z.shares) out.append(h('p', {class:'warn', text:'Stop is too far for this risk. Skip it.'})); else if (z.capped) out.append(h('p', {class:'warn', text:'Limited by your account size, without margin.'}));
+  if (rk > 1) out.append(h('p', {class:'warn', text:'More than 1% per trade is a lot for 5-minute trading.'}));
+}
+function orbToolsNode(){
+  const box = h('div'), out = h('div', {class:'res'}), logB = h('button', {class:'btn', text:'Save to journal'});
+  const calc = () => orbCalc(out, logB);
+  const inp = (l, o, k, ph) => { const i = h('input', {type:'text', inputmode:'decimal', placeholder:ph || '', value:o[k]}); i.oninput = () => { o[k] = i.value; if (o === orbLocal) try { localStorage.setItem('orb.v1', JSON.stringify(orbLocal)); } catch {} calc(); }; return h('label', null, l, i); };
+  box.append(h('h4', null, 'Position size'), h('div', {class:'f'}, inp('Account $', orbLocal, 'acct', '5000'), inp('Risk %', orbLocal, 'risk', '0.5'), inp('Entry', orbForm, 'entry'), inp('Stop', orbForm, 'stop')), out);
+  const s = orbToday(), dis = !(s && s.or && s.state !== 'building');
+  box.append(h('div', {class:'bs'}, h('button', {class:'btn', text:'Alert me at both range edges', disabled:dis ? '' : null, onclick:() => { const t = orbToday(); if (!t) return; addAlert(curItem(), +t.or.hi.toFixed(2)); addAlert(curItem(), +t.or.lo.toFixed(2)); toast('Alerts set at ' + fmtNum(t.or.hi) + ' and ' + fmtNum(t.or.lo), 2400); }})));
+  const L = M().orbLog, st = ORB.stats(L), td = orbLogToday();
+  box.append(h('h4', null, 'My paper trades', h('span', {text:L.length + ' of 30'})));
+  if (td.loss >= 2 || td.n >= 3) box.append(h('p', {class:'warn', text:(td.loss >= 2 ? '2 losses' : '3 trades') + ' today. Stop until tomorrow.'}));
+  box.append(h('div', {class:'f'}, inp('Exit price', orbForm, 'exit'), h('label', null, '\u00a0', logB)));
+  logB.onclick = () => { const e = parseFloat(orbForm.entry), p = parseFloat(orbForm.stop), x = parseFloat(orbForm.exit); if (!(e > 0 && p > 0 && x > 0) || e === p) return;
+    M().orbLog.push({id:uid(), t:Date.now(), day:ORB.ny(Date.now()).day, s:proxyOf(curItem()), e, p, x, r:+((x - e) / (e - p)).toFixed(2)}); M().orbLog = M().orbLog.slice(-300); touchMeta(); orbForm.exit = ''; renderOrb(true); };
+  if (L.length) box.append(h('div', {class:'res'}, h('b', {text:Math.round(st.win * 100) + '%'}), ' won, average ', h('b', {class:st.avg >= 0 ? 'up' : 'down', text:(st.avg > 0 ? '+' : '') + st.avg.toFixed(2) + 'R'}), ', total ' + (st.sum > 0 ? '+' : '') + st.sum.toFixed(1) + 'R'));
+  for (const x of L.slice(-8).reverse()) box.append(h('div', {class:'jr'}, h('span', {text:x.day.slice(5)}), h('span', {text:x.s + ' ' + (x.e > x.p ? 'long ' : 'short ') + fmtNum(x.e)}), h('b', {class:x.r >= 0 ? 'up' : 'down', text:(x.r > 0 ? '+' : '') + x.r.toFixed(2) + 'R'}),
+    h('button', {title:'Delete', 'aria-label':'Delete trade', svg:svg(ICON.x), onclick:() => { M().orbLog = M().orbLog.filter(y => y !== x); touchMeta(); renderOrb(true); }})));
+  calc(); return box;
+}
+function orbRecordNode(){
+  const box = h('div'), r = ORBD.res; if (!r) return box; const t = r.stats;
+  box.append(h('h4', null, 'These rules on past candles', h('span', {text:r.sessions.filter(x => x.or).length + ' sessions'})),
+    h('div', {class:'res'}, t.n ? [h('b', {text:t.n + (t.n === 1 ? ' trade' : ' trades')}), ', ' + Math.round(t.win * 100) + '% won, total ', h('b', {class:t.sum >= 0 ? 'up' : 'down', text:(t.sum > 0 ? '+' : '') + t.sum.toFixed(1) + 'R'})] : 'No trade passed every rule.'),
+    h('p', {class:'warn', text:'Not a proven edge. On 9 stocks over 60 days these rules made 52 trades and lost about 2.5R in total, costs included.'}),
+    h('p', {text:'Yahoo prices, up to about 30 seconds late. Signals use finished 5m candles only.'}));
+  return box;
+}
+function renderOrb(full){
+  const box = $('#dt'); if (!box || box.hidden) return;
+  if (!orbOk()) { box.textContent = ''; box.append(h('p', {text:'These tools work on US stocks. Open one:'}), h('div', {class:'bs'}, ...['ANT', 'NVDA'].map(s => h('button', {class:'btn', text:s, onclick:() => openOrb(s)})))); return; }
+  if (!M().orb) { box.textContent = ''; box.append(h('div', {class:'st'}, h('div', null, h('b', {text:'Opening range breakout'}), h('small', {text:'Range, VWAP, checklist, position size and a paper trade journal for ' + curItem().n + '.'}))), h('div', {class:'bs'}, h('button', {class:'btn', text:'Turn on', onclick:() => setOrb(true)}))); return; }
+  if (full || !box.querySelector('.dt-a')) { box.textContent = ''; box.append(h('div', {class:'dt-a'}), h('div', {class:'dt-b'}, orbToolsNode()), h('div', {class:'dt-c'})); }
+  box.querySelector('.dt-a').replaceChildren(orbTopNode()); box.querySelector('.dt-c').replaceChildren(orbRecordNode());   // the inputs in the middle are left alone while you type
+  const ab = box.querySelector('.dt-b .bs .btn'), s = orbToday(); if (ab) ab.disabled = !(s && s.or && s.state !== 'building');
+}
+function setOrb(on){ M().orb = on; touchMeta(); if (on && orbOk() && !TRADE_TF[M().tf]) { setTf('5m'); return; } orbReset(); runAuto(); }
+function openOrb(sym){ const it = M().watch.find(w => proxyOf(w) === sym) || mk('NASDAQ', sym, 'Market', sym === 'ANT' ? 'Anthropic' : 'Nvidia'); M().orb = true; M().tf = '5m'; touchMeta(); select(it); if (isPhone()) setTab('w'); }
+setInterval(() => { if (M().orb && orbOk()) { orbLoad(); renderOrb(); } }, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) orbLoad(); });
+
 function autoMenu(anchor){
   const old = $('#amenu'); if (old) { old.remove(); return; }
   const phone = isPhone();
@@ -3043,10 +3235,11 @@ document.addEventListener('keydown', e => {
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[a-zA-Z0-9]$/.test(e.key)) { openSearch(e.key); e.preventDefault(); }
 });
 $('#alertBtn').onclick = () => openAlertDlg();
-function wTab(al){ $('#tabWl').classList.toggle('on', !al); $('#tabAl').classList.toggle('on', al); $('#wl').hidden = al; $('#al').hidden = !al;
-  document.querySelector('.wcols').style.visibility = al ? 'hidden' : ''; $('#wAdd').hidden = al; if (al) renderAlerts(); }
+function wTab(al, dt){ $('#tabWl').classList.toggle('on', !al && !dt); $('#tabAl').classList.toggle('on', al); $('#tabDt').classList.toggle('on', !!dt); $('#wl').hidden = al || !!dt; $('#al').hidden = !al; $('#dt').hidden = !dt; $('#det').hidden = !!dt;
+  document.querySelector('.wcols').hidden = !!dt; document.querySelector('.wcols').style.visibility = al ? 'hidden' : ''; $('#wAdd').hidden = al || !!dt; $('#editBtn').hidden = !!dt; if (al) renderAlerts(); if (dt) { renderOrb(true); orbLoad(); } }
 $('#tabWl').onclick = () => wTab(false);
 $('#tabAl').onclick = () => wTab(true);
+$('#tabDt').onclick = () => wTab(false, true);
 $('#shotBtn').onclick = () => {
   if (mode !== 'kc') return toast('Use the camera button inside the TradingView chart', 2200);
   const a = h('a', {href: chart.getConvertPictureUrl(true, 'png', '#08090c'), download: curItem().n + '-' + M().tf + '.png'}); document.body.append(a); a.click(); a.remove();

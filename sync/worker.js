@@ -8,7 +8,8 @@ const MAX_BYTES = 2_000_000;
 // ---------- /bars?s=USDT.D|BTC.D|TOTAL|TOTAL3|NDX|SPX|DXY|BRENT|GOLD|SILVER|NVDA...&tf=5m..1M&before=ms ----------
 // Returns {rows:[{timestamp,open,high,low,close,volume}] oldest first, more}. One page per call.
 const UA = { 'user-agent': 'Mozilla/5.0 chart-dashboard', accept: 'application/json' };
-const YAHOO = { NDX: '^NDX', IXIC: '^IXIC', SPX: '^GSPC', GOLD: 'GC=F', SILVER: 'SI=F', DXY: 'DX-Y.NYB', BRENT: 'BZ=F', WTI: 'CL=F', NVDA: 'NVDA' };
+const YAHOO = { NDX: '^NDX', IXIC: '^IXIC', SPX: '^GSPC', GOLD: 'GC=F', SILVER: 'SI=F', DXY: 'DX-Y.NYB', BRENT: 'BZ=F', WTI: 'CL=F', NVDA: 'NVDA', ANT: 'ANT', QQQ: 'QQQ' };
+const STOCKS = new Set(['NVDA', 'ANT', 'QQQ']);
 const getj = async (url) => { const r = await fetch(url, { headers: UA }); if (!r.ok) throw new Error(r.status + ' ' + url.split('?')[0]); return r.json(); };
 
 // USDT market cap from CMC too (same source as the total, so the ratio matches CMC's own dominance).
@@ -99,6 +100,13 @@ async function yahoo(sym, tf, before, maxDays) {
   let rows = r.timestamp.map((t, i) => ({ timestamp: t * 1000, open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i], volume: q.volume[i] || 0 }))
     .filter((x) => x.open != null && x.close != null && x.high != null && x.low != null && x.timestamp < before)
     .map((x) => ({ ...x, high: Math.max(x.open, x.high, x.low, x.close), low: Math.min(x.open, x.high, x.low, x.close) }));   // some old yahoo weeks have a high under the open
+  // the newest point is a live quote stamped with the current second: fold it into the candle it belongs to
+  const step = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '1h': 36e5 }[tf], z = rows[rows.length - 1], y = rows[rows.length - 2];
+  if (step && y && z.timestamp - y.timestamp < 864e5) {
+    const k = Math.floor((z.timestamp - y.timestamp) / step);
+    if (!k) { y.high = Math.max(y.high, z.high); y.low = Math.min(y.low, z.low); y.close = z.close; y.volume += z.volume; rows.pop(); }
+    else z.timestamp = y.timestamp + k * step;
+  }
   if (tf === '4h') rows = regroup(rows, '4h');
   if (tf === '1D' || tf === '1W' || tf === '1M') rows = regroup(rows, tf);   // yahoo dates bars by session open; snap to midnight / Monday / 1st
   const limitDays = { '1m': 29, '5m': 59, '15m': 59, '1h': 729, '4h': 729 }[tf];
@@ -111,7 +119,7 @@ async function bars(req, cors, ctx, env) {
   const head = { ...cors, 'Access-Control-Allow-Origin': '*', 'content-type': 'application/json' };
   if (!(tf in TFMS) || !(CMC[s] || YAHOO[s])) return new Response('{"error":"bad symbol or tf"}', { status: 400, headers: head });
   const now = Date.now(), b = +u.searchParams.get('before') || 0, before = b && b < now ? b : now;
-  const intraday = TFMS[tf] && TFMS[tf] < 864e5, ttl = b ? 3600 : intraday ? 45 : 120, n = Math.max(0, +u.searchParams.get('n') || 0);   // n = only the last n candles (live polling, watchlist prices)
+  const intraday = TFMS[tf] && TFMS[tf] < 864e5, ttl = b ? 3600 : intraday ? (STOCKS.has(s) && TFMS[tf] <= 3e5 ? 15 : 45) : 120, n = Math.max(0, +u.searchParams.get('n') || 0);   // n = only the last n candles (live polling, watchlist prices)
   // cache key: live calls rounded to the ttl so everyone shares one upstream fetch
   const keyUrl = `https://bars.cache/v2/${s}/${tf}/${b ? before : Math.floor(now / (ttl * 1000))}`;
   const cache = caches.default, hit = await cache.match(keyUrl);
