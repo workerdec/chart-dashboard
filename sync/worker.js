@@ -41,14 +41,17 @@ async function cmcDaily(sym, env, ctx) {
   const stored = await env.KV.get('dom1d:' + sym, 'json') || [], now = Date.now();
   const lastDay = stored.length ? stored[stored.length - 1][0] * DAY : 0;
   const from = Math.max(lastDay + DAY, bucketOf(now, '1D') - 60 * DAY), prev = stored.length ? stored[stored.length - 1][4] : null;
-  let fresh = [];
+  let fresh = [], seen = new Map();   // seen = the hours of each day that have points
   try {
     const [S, pts] = await Promise.all([sym === 'USDT.D' ? usdtSupply() : null, cmcRange('5m', 3e5, from - 72e5, now)]);
+    for (const p of pts) { const d = Math.floor(p[0] / DAY) * DAY; if (!seen.has(d)) seen.set(d, new Set()); seen.get(d).add(Math.floor((p[0] - d) / 36e5)); }
     fresh = candles(valuesOf(sym, pts.filter((p) => p[0] >= from), S && ((t) => supplyAt(S, t))), '1D', lastDay + DAY === from ? prev : null);
   } catch (e) { if (!stored.length) throw e; }
   const done = fresh.filter((r) => r.timestamp + DAY < now - 72e5);
-  const joined = done.length && lastDay && done.every((r, i) => r.timestamp === lastDay + (i + 1) * DAY);   // never store a hole
-  if (joined) ctx.waitUntil(env.KV.put('dom1d:' + sym, JSON.stringify(stored.concat(pack(done)))));
+  // a missing or half-filled day holds the archive back for 3 days in case the source fills it in; after that the hole stays and the archive goes on
+  const add = [];
+  for (const r of done) { const last = add.length ? add[add.length - 1].timestamp : lastDay; if ((r.timestamp !== last + DAY || !(seen.get(r.timestamp)?.size === 24)) && r.timestamp > now - 4 * DAY) break; add.push(r); }
+  if (lastDay && add.length) ctx.waitUntil(env.KV.put('dom1d:' + sym, JSON.stringify(stored.concat(pack(add)))));
   return unpack(stored).concat(fresh);
 }
 async function cmcSeries(sym, tf, before, env, ctx) {
