@@ -17,13 +17,13 @@
   }
   const lenOf = day => HALF.has(day) ? 210 : 390;
   const openDay = t => !CLOSED.has(t.day) && t.wd !== 'Sat' && t.wd !== 'Sun';
-  const inWindow = (min, len, o) => o.windows.some(w => min >= w[0] && min < Math.min(w[1], len - 30));
+  const inWindow = (min, len, o) => o.windows.some(w => min >= w[0] && min <= Math.min(w[1], len - 30));
 
   // candles -> sessions with VWAP, EMA 9, ATR 14 and average earlier volume on every candle
   function prepare(rows) {
     const days = []; let d = null, ema = null, atr = null, n = 0;
     for (const r of rows) {
-      const t = ny(r.timestamp); if (t.min < 0 || t.min >= lenOf(t.day)) continue;
+      const t = ny(r.timestamp); if (!openDay(t) || t.min < 0 || t.min >= lenOf(t.day)) continue;
       if (!d || d.day !== t.day) { d = {day:t.day, len:lenOf(t.day), bars:[], pv:0, vv:0}; days.push(d); }
       const prev = d.bars[d.bars.length - 1];
       const tr = prev ? Math.max(r.high - r.low, Math.abs(r.high - prev.close), Math.abs(r.low - prev.close)) : r.high - r.low;
@@ -38,16 +38,16 @@
       const past = days.slice(Math.max(0, k - 10), k), med = a => { a = a.filter(x => x > 0).sort((x, y) => x - y); return a.length >= 3 ? a[a.length >> 1] : 0; };
       const slot = new Map(); for (const p of past) for (const b of p.bars) (slot.get(b.min) || slot.set(b.min, []).get(b.min)).push(b.volume);
       for (const b of d.bars) b.volSlot = med(slot.get(b.min) || []);
-      d.orUsual = med(past.map(p => { const f = p.bars.filter(b => b.min < 15); if (!f.length) return 0; const h = Math.max(...f.map(b => b.high)), l = Math.min(...f.map(b => b.low)); return (h - l) / ((h + l) / 2); }));
+      d.orUsual = med(past.map(p => { const f = p.bars.filter(b => b.min < 15); if (f.length !== 3) return 0; const h = Math.max(...f.map(b => b.high)), l = Math.min(...f.map(b => b.low)); return (h - l) / ((h + l) / 2); }));
     });
     return days;
   }
   // QQQ above (+1) or under (-1) its own VWAP at each 5-minute mark
-  function marketSide(rows) { const m = new Map(); for (const d of prepare(rows || [])) for (const b of d.bars) m.set(b.ts, b.close > b.vwap ? 1 : -1); return m; }
-  const crosses = (bars, i, n) => { let c = 0; for (let j = Math.max(1, i - n + 1); j <= i; j++) if ((bars[j].close > bars[j].vwap) !== (bars[j - 1].close > bars[j - 1].vwap)) c++; return c; };
+  function marketSide(rows) { const m = new Map(); for (const d of prepare(rows || [])) for (const b of d.bars) m.set(b.ts, Math.sign(b.close - b.vwap)); return m; }
+  const crosses = (bars, i, n) => { let c = 0; for (let j = Math.max(1, i - n + 2); j <= i; j++) if ((bars[j].close > bars[j].vwap) !== (bars[j - 1].close > bars[j - 1].vwap)) c++; return c; };
 
   function range(d, o) {
-    const f = d.bars.filter(b => b.min < o.orBars * 5); if (!f.length || f[0].min >= 5) return null;   // history that starts mid-session has no opening range
+    const f = d.bars.filter(b => b.min < o.orBars * 5); if (f.length !== o.orBars) return null;   // a missing opening candle means no opening range
     const hi = Math.max(...f.map(b => b.high)), lo = Math.min(...f.map(b => b.low));
     return {hi, lo, from:f[0].ts, width:(hi - lo) / ((hi + lo) / 2)};
   }
@@ -58,8 +58,12 @@
   }
   // play one session candle by candle; `now` decides which candles are finished
   function session(d, mkt, opt, now) {
-    const o = {...DEF, ...opt}, B = d.bars, S = {day:d.day, len:d.len, trades:[], setup:null, open:null, state:'building', or:range(d, o), maxOr:o.orMode === 'own' && d.orUsual ? d.orUsual * o.orX : o.maxOr};
+    const o = {...DEF, ...opt}, B = d.bars, S = {day:d.day, len:d.len, trades:[], setup:null, open:null, state:'building', or:range(d, o), maxOr:o.orMode === 'own' ? d.orUsual * o.orX : o.maxOr};
     if (!S.or) { S.state = 'nodata'; return S; }
+    if (!S.maxOr) { S.state = 'nohist'; S.i = B.length - 1; return S; }   // fewer than 3 earlier sessions: normal is unknown
+    const cost = (px, part) => o.slip * px * part;   // every fill pays on its own price
+    const close = (t, px, why, ts) => { const part = t.tp1Hit ? 0.5 : 1; t.r += (part * (px - t.entry) * t.dir - cost(px, part)) / t.risk; t.exit = px; t.exitTs = ts; t.why = why; S.open = null; };
+    const half = (t, px) => { t.tp1Hit = true; t.half = px; t.r += (0.5 * (px - t.entry) * t.dir - cost(px, 0.5)) / t.risk; t.cur = t.entry; };
     const done = b => now == null || b.ts + M5 <= now;
     for (let i = 0; i < B.length; i++) {
       const b = B[i]; if (!done(b)) break;
@@ -68,11 +72,12 @@
       const wide = S.or.width > S.maxOr;
       let t = S.open;
       if (t) {
-        const g = t.dir, exit = (px, why) => { t.r += (t.tp1Hit ? 0.5 : 1) * (px - t.entry) * g / t.risk; t.r -= 2 * o.slip * t.entry / t.risk; t.exit = px; t.exitTs = b.ts; t.why = why; S.open = null; };
+        const g = t.dir, exit = (px, why) => close(t, px, why, b.ts);
+        if (!t.tp1Hit && (b.open - t.tp1) * g >= 0) half(t, b.open);   // opened past the target: that came first
         // stop first when one candle touches both: the candle does not say which came first
         if ((b.low - t.cur) * g <= 0 && g > 0 || g < 0 && b.high >= t.cur) exit(g > 0 ? Math.min(b.open, t.cur) : Math.max(b.open, t.cur), t.tp1Hit ? 'stop at entry' : 'stop');
         else {
-          if (!t.tp1Hit && (g > 0 ? b.high >= t.tp1 : b.low <= t.tp1)) { t.tp1Hit = true; t.r += 0.5 * o.tp1R; t.cur = t.entry; }
+          if (!t.tp1Hit && (g > 0 ? b.high >= t.tp1 : b.low <= t.tp1)) half(t, t.tp1);
           if (b.min + 5 >= d.len) exit(b.close, 'close of day');
           else if (t.tp1Hit && (b.close - b.ema) * g < 0) exit(b.close, 'closed past EMA 9');
         }
@@ -85,18 +90,20 @@
         const g = s.dir, lvl = s.level, touched = g > 0 ? b.low <= lvl + b.atr * o.touchAtr : b.high >= lvl - b.atr * o.touchAtr;
         if (touched) s.ext = s.ext == null ? (g > 0 ? b.low : b.high) : g > 0 ? Math.min(s.ext, b.low) : Math.max(s.ext, b.high);
         const mid = (S.or.hi + S.or.lo) / 2;
-        if ((b.close - mid) * g < 0 || i - s.i > o.retestBars) { S.setup = null; S.state = 'watch'; }
+        if ((b.close - mid) * g < 0 || b.ts - s.ts > o.retestBars * M5) { S.setup = null; S.state = 'watch'; }
         else if (s.ext != null && (b.close - lvl) * g > 0 && (b.close - b.open) * g > 0 && (b.close - b.vwap) * g > 0 && inWindow(b.min + 5, d.len, o)) {
           const entry = b.close, stop = s.ext - g * b.atr * o.stopAtr, risk = Math.abs(entry - stop);
-          t = {day:d.day, dir:g, ts:b.ts, entry, stop, cur:stop, risk, tp1:entry + g * risk * o.tp1R, r:0, tp1Hit:false, level:lvl};
+          t = {day:d.day, dir:g, ts:b.ts, entry, stop, cur:stop, risk, tp1:entry + g * risk * o.tp1R, r:-cost(entry, 1) / risk, tp1Hit:false, level:lvl};
           S.trades.push(t); S.open = t; S.setup = null; S.state = 'open'; continue;
         }
       }
       if (!S.setup && inWindow(b.min + 5, d.len, o)) for (const g of [1, -1]) {
         const c = checks(d, i, g, S.or, mkt, o), prev = B[i - 1], fresh = g > 0 ? prev.close <= S.or.hi : prev.close >= S.or.lo;
-        if (c.break && fresh && c.vwap && c.volOk && c.mkt !== false && c.crosses < o.chop) { S.setup = {dir:g, level:g > 0 ? S.or.hi : S.or.lo, i, ts:b.ts, ext:null}; S.state = 'retest'; }
+        if (c.break && fresh && c.vwap && c.volOk && (c.mkt === true || !mkt && o.noMkt) && c.crosses < o.chop) { S.setup = {dir:g, level:g > 0 ? S.or.hi : S.or.lo, i, ts:b.ts, ext:null}; S.state = 'retest'; }
       }
     }
+    const L = B[B.length - 1];   // the closing candle never came: close at the last price we have
+    if (S.open && (now == null || now >= B[0].ts - B[0].min * 6e4 + d.len * 6e4)) { close(S.open, L.close, 'last candle of the day', L.ts); S.state = 'watch'; }
     return S;
   }
   function stats(tr) {

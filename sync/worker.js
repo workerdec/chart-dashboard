@@ -104,14 +104,14 @@ async function yahoo(sym, tf, before, maxDays) {
   const step = { '1m': 6e4, '5m': 3e5, '15m': 9e5, '1h': 36e5 }[tf], z = rows[rows.length - 1], y = rows[rows.length - 2];
   if (step && y && z.timestamp - y.timestamp < 864e5) {
     const k = Math.floor((z.timestamp - y.timestamp) / step);
-    if (!k) { y.high = Math.max(y.high, z.high); y.low = Math.min(y.low, z.low); y.close = z.close; y.volume += z.volume; rows.pop(); }
+    if (!k) { y.high = Math.max(y.high, z.high); y.low = Math.min(y.low, z.low); y.close = z.close; rows.pop(); }   // a quote's volume is not this candle's volume
     else z.timestamp = y.timestamp + k * step;
   }
   if (tf === '4h') rows = regroup(rows, '4h');
   if (tf === '1D' || tf === '1W' || tf === '1M') rows = regroup(rows, tf);   // yahoo dates bars by session open; snap to midnight / Monday / 1st
   const limitDays = { '1m': 29, '5m': 59, '15m': 59, '1h': 729, '4h': 729 }[tf];
   const more = rows.length > 0 && (!limitDays || p1 * 1000 > Date.now() - limitDays * 864e5) && !(tf === '1W' || tf === '1M');
-  return { rows, more };
+  return { rows, more, asOf: (r.meta?.regularMarketTime || 0) * 1000 };   // time of the last trade: tells the page which candles are finished
 }
 
 async function bars(req, cors, ctx, env) {
@@ -121,12 +121,12 @@ async function bars(req, cors, ctx, env) {
   const now = Date.now(), b = +u.searchParams.get('before') || 0, before = b && b < now ? b : now;
   const intraday = TFMS[tf] && TFMS[tf] < 864e5, ttl = b ? 3600 : intraday ? (STOCKS.has(s) && TFMS[tf] <= 3e5 ? 15 : 45) : 120, n = Math.max(0, +u.searchParams.get('n') || 0);   // n = only the last n candles (live polling, watchlist prices)
   // cache key: live calls rounded to the ttl so everyone shares one upstream fetch
-  const keyUrl = `https://bars.cache/v2/${s}/${tf}/${b ? before : Math.floor(now / (ttl * 1000))}`;
+  const keyUrl = `https://bars.cache/v3/${s}/${tf}/${b ? before : Math.floor(now / (ttl * 1000))}`;
   const cache = caches.default, hit = await cache.match(keyUrl);
   const send = (body) => new Response(body, { headers: { ...head, 'cache-control': `public, max-age=${Math.min(ttl, 60)}` } });
   const cut = async (body) => {   // the short answer is cached too, so polling never parses the whole history again
     if (!n) return send(body);
-    const j = JSON.parse(body), short = JSON.stringify({ rows: j.rows.slice(-n), more: j.more });
+    const j = JSON.parse(body), short = JSON.stringify({ rows: j.rows.slice(-n), more: j.more, asOf: j.asOf });
     ctx.waitUntil(cache.put(keyUrl + '/n' + n, new Response(short, { headers: { 'cache-control': `public, max-age=${ttl}` } })));
     return send(short);
   };

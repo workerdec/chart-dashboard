@@ -546,7 +546,7 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
 <script src="https://cdn.jsdelivr.net/npm/klinecharts@10.1.0/dist/umd/klinecharts.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
 <script src="https://s3.tradingview.com/tv.js" async></script>
-<script src="orb.js?v=1"></script>
+<script src="orb.js?v=2"></script>
 <script>
 (() => {
 'use strict';
@@ -1028,6 +1028,7 @@ function cleanMeta(m){
   if (!m.addAnt) { if (!m.watch.some(w => PROXY[w.s] === 'ANT')) { let i = -1; m.watch.forEach((w, j) => { if (w.g === 'Market') i = j; }); m.watch.splice(i + 1, 0, mk('NASDAQ', 'ANT', 'Market', 'Anthropic')); } m.addAnt = 1; }
   m.orb = m.orb === true;
   m.orbLog = (Array.isArray(m.orbLog) ? m.orbLog : []).filter(x => x && isFinite(x.r) && typeof x.day === 'string' && x.e > 0 && x.p > 0);
+  m.orbDel = (Array.isArray(m.orbDel) ? m.orbDel : []).filter(x => typeof x === 'string');
   if (!m.addNear) { if (!m.watch.some(w => w.s === 'BINANCE:NEARUSDT')) m.watch.push(mk('BINANCE', 'NEARUSDT', 'My tokens', 'Binance')); m.addNear = 1; }
   if (!m.pal5) { for (const x of m.ind) x.c = x.c.map(c => OLD[String(c).toLowerCase()] || c); m.pal5 = 1; }
   return m;
@@ -2989,38 +2990,50 @@ $('#kc').addEventListener('pointerup', ev => {
 const STOCKS = new Set(['ANT', 'NVDA']);
 const orbOk = () => mode === 'kc' && STOCKS.has(proxyOf(curItem()));
 const QQQ_IT = {k:'tv', s:'NASDAQ:QQQ', n:'QQQ', x:'Nasdaq', g:'Market'};
-const ORBD = {sym:'', seq:0, rows:[], q:[], at:0, res:null, err:'', busy:false}, orbSeen = new Set();
+const ORBD = {sym:'', seq:0, rows:[], q:[], at:0, full:0, asOf:0, qAsOf:0, res:null, err:'', busy:false}, orbSeen = new Set(), orbDrafts = {};
 const orbLocal = (() => { try { return Object.assign({acct:'', risk:'0.5'}, JSON.parse(localStorage.getItem('orb.v1') || '{}')); } catch { return {acct:'', risk:'0.5'}; } })();
-const orbForm = {entry:'', stop:'', exit:'', from:0};
+let orbForm = {entry:'', stop:'', half:'', exit:'', from:0};
+// "150,50" and "150.50" both work; anything that is not a plain number is refused instead of half-read
+const orbNum = (v, money) => { v = String(v).trim().replace(/[\s$]/g, ''); if (money && /^\d{1,3}(,\d{3})+(\.\d+)?$/.test(v)) v = v.replace(/,/g, ''); v = v.replace(',', '.'); return /^\d*\.?\d+$|^\d+\.$/.test(v) ? Number(v) : NaN; };
 const orbMerge = (a, b) => { const m = new Map(a.map(r => [r.timestamp, r])); for (const r of b) m.set(r.timestamp, r); return [...m.values()].sort((x, y) => x.timestamp - y.timestamp); };
-function orbReset(){ ORBD.seq++; ORBD.sym = ''; ORBD.rows = []; ORBD.res = null; ORBD.err = ''; ORBD.busy = false; orbForm.entry = orbForm.stop = orbForm.exit = ''; orbForm.from = 0; chart.removeOverlay({groupId:'orb'}); renderOrb(true); if (M().orb && orbOk()) orbLoad(); }
+function orbReset(){
+  const sym = orbOk() ? proxyOf(curItem()) : ''; ORBD.seq++; ORBD.busy = false; ORBD.err = ''; chart.removeOverlay({groupId:'orb'});
+  if (!sym || sym !== ORBD.want) { ORBD.sym = ''; ORBD.rows = []; ORBD.q = []; ORBD.res = null; ORBD.asOf = ORBD.qAsOf = 0; if (sym) orbForm = orbDrafts[sym] ||= {entry:'', stop:'', half:'', exit:'', from:0}; }
+  ORBD.want = sym; const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#dt .f'); renderOrb(!typing);
+  if (M().orb && sym) orbLoad();
+}
 async function orbLoad(){
   if (!M().orb || !orbOk() || document.hidden || ORBD.busy) return;
-  const it = curItem(), sym = proxyOf(it), seq = ORBD.seq, first = ORBD.sym !== sym, gap = !first && Date.now() - ORBD.at > 6e5;
+  const it = curItem(), sym = proxyOf(it), seq = ORBD.seq, first = ORBD.sym !== sym, whole = first || Date.now() - ORBD.full > 3e5;   // re-read whole history every 5 minutes, so corrected candles are picked up
   ORBD.busy = true;
-  const page = (x, before) => getJSON(proxyUrl(x, '5m', before ? '&before=' + before : first || gap ? '' : '&n=3')).then(j => j.rows || []);
+  const page = (x, before) => getJSON(proxyUrl(x, '5m', before ? '&before=' + before : whole ? '' : '&n=3'));
   try {
-    const [a, q] = await Promise.all([page(it), page(QQQ_IT).catch(() => [])]);
+    const [ja, jq] = await Promise.all([page(it), page(QQQ_IT).catch(() => null)]);
     if (seq !== ORBD.seq) return;
+    const a = ja.rows || [], q = jq && jq.rows || [];
     if (first && !a.length) throw new Error('empty');
-    ORBD.rows = first ? a : orbMerge(ORBD.rows, a); ORBD.q = orbMerge(ORBD.q, q); ORBD.sym = sym; ORBD.at = Date.now(); ORBD.err = '';
-    orbCompute();
+    ORBD.rows = first ? a : orbMerge(ORBD.rows, a); ORBD.q = orbMerge(ORBD.q, q); ORBD.sym = sym; ORBD.at = Date.now(); ORBD.err = ''; if (whole) ORBD.full = Date.now();
+    ORBD.asOf = ja.asOf || Date.now() - 6e4; if (q.length) ORBD.qAsOf = jq.asOf || Date.now() - 6e4;
+    orbCompute(first);
     if (first) for (let i = 0; i < 2; i++) {   // older sessions for the track record
-      const [a2, q2] = await Promise.all([page(it, ORBD.rows[0].timestamp), ORBD.q.length ? page(QQQ_IT, ORBD.q[0].timestamp).catch(() => []) : []]);
+      const [j1, j2] = await Promise.all([page(it, ORBD.rows[0].timestamp), ORBD.q.length ? page(QQQ_IT, ORBD.q[0].timestamp).catch(() => null) : null]), a2 = j1.rows || [], q2 = j2 && j2.rows || [];
       if (seq !== ORBD.seq) return; if (!a2.length) break;
-      ORBD.rows = orbMerge(a2, ORBD.rows); ORBD.q = orbMerge(q2, ORBD.q); orbCompute();
+      ORBD.rows = orbMerge(a2, ORBD.rows); ORBD.q = orbMerge(q2, ORBD.q); orbCompute(true);
     }
   } catch { if (seq === ORBD.seq) { ORBD.err = 'Could not load 5-minute candles. Trying again.'; renderOrb(); } }
   finally { if (seq === ORBD.seq) ORBD.busy = false; }
 }
-function orbCompute(){
-  ORBD.res = ORB.run(ORBD.rows, ORBD.q, {}, Date.now());
+const orbCut = () => Math.min(ORBD.asOf, ORBD.qAsOf || ORBD.asOf);   // a candle counts once both feeds have traded past its end
+const orbLate = () => Date.now() - orbCut() > 15e4;
+function orbCompute(quiet){   // quiet = first load: what already happened today makes no sound
+  ORBD.res = ORB.run(ORBD.rows, ORBD.q, {}, orbCut());
   const s = orbToday(), t = s && (s.open || s.setup);
   if (t) {
-    const key = ORBD.sym + t.ts + (s.open ? 'o' : 's');
+    const key = ORBD.sym + t.ts + ':' + t.dir + (s.open ? 'o' : 's');
     if (!orbSeen.has(key)) { orbSeen.add(key);
-      if (Date.now() - t.ts < 9e5) { toast(curItem().n + (s.open ? ': retest held, ' + (t.dir > 0 ? 'long' : 'short') + ' signal at ' + fmtNum(t.entry) : ': broke ' + (t.dir > 0 ? 'above' : 'below') + ' the opening range, wait for the retest'), 9000); beep(); } }
-    if (s.open && orbForm.from !== t.ts) { orbForm.from = t.ts; orbForm.entry = t.entry.toFixed(2); orbForm.stop = t.stop.toFixed(2); orbForm.exit = ''; renderOrb(true); }
+      if (!quiet && !orbLate() && Date.now() - t.ts < 6e5) { toast(curItem().n + (s.open ? ': retest held, ' + (t.dir > 0 ? 'long' : 'short') + ' signal at ' + fmtNum(t.entry) : ': broke ' + (t.dir > 0 ? 'above' : 'below') + ' the opening range, wait for the retest'), 9000); beep(); } }
+    if (s.open && orbForm.from !== t.ts) { const mine = (orbForm.entry || orbForm.stop) && orbForm.auto !== orbForm.entry + '|' + orbForm.stop; orbForm.from = t.ts;
+      if (!mine) { orbForm.entry = t.entry.toFixed(2); orbForm.stop = t.stop.toFixed(2); orbForm.auto = orbForm.entry + '|' + orbForm.stop; orbFill(); } }   // never over numbers you typed
   }
   drawOrb(); renderOrb();
 }
@@ -3066,10 +3079,12 @@ function orbStatus(){   // [title, what to do]
   if (!ORB.openDay(t)) return ['Market closed', 'No trading today. The chart shows the last session.'];
   if (t.min < 0) return ['Opens in ' + orbHM(-t.min), 'The opening range is set at 9:45 New York time.'];
   if (t.min >= len) return ['Market closed', 'Today closed at ' + orbClock(len) + ' New York time.'];
-  if (!s || t.min < 15) return ['Opening range forming', 'Do nothing until 9:45. ' + orbHM(15 - t.min) + ' left.'];
+  if (t.min >= 17 && (!s || orbLate())) return ['Data is late', (ORBD.asOf ? 'Last price is from ' + new Date(orbCut()).toLocaleTimeString([], {timeZone:'America/New_York', hour:'numeric', minute:'2-digit', hourCycle:'h23'}) + ' New York time. ' : '') + 'Signals are paused, do not trade from this panel.'];
+  if (!s || t.min < 15 || s.state === 'building') return ['Opening range forming', t.min < 15 ? 'Do nothing until 9:45. ' + orbHM(15 - t.min) + ' left.' : 'Waiting for the 9:40 candle to finish.'];
   if (!s.or) return ['No opening range', 'The first candles of today are missing, so there is nothing to trade from.'];
-  if (Date.now() - ORBD.at > 12e4) return ['Data is late', 'Last update ' + orbHM((Date.now() - ORBD.at) / 6e4) + ' ago. Do not trade from this panel.'];
-  if (s.open) return [(s.open.dir > 0 ? 'Long' : 'Short') + ' signal from ' + fmtNum(s.open.entry), s.open.tp1Hit ? 'Half sold at 2R. Stop is at entry, exit on a 5m close past EMA 9.' : 'Stop ' + fmtNum(s.open.stop) + ', sell half at ' + fmtNum(s.open.tp1) + '.'];
+  if (s.state === 'nohist') return ['Not enough history', 'Needs 3 earlier sessions to know what is normal for this stock.'];
+  if (!ORBD.q.length) return ['Signals paused', 'QQQ data is missing, so the market check cannot be done.'];
+  if (s.open) return [(s.open.dir > 0 ? 'Long' : 'Short') + ' signal at ' + fmtNum(s.open.entry) + ', ' + orbClock(ORB.ny(s.open.ts).min + 5), s.open.tp1Hit ? 'The model took half at 2R. Its stop is at entry, it exits on a 5m close past EMA 9.' : 'Stop ' + fmtNum(s.open.stop) + ', sell half at ' + fmtNum(s.open.tp1) + '.'];
   if (s.state === 'done') return ['Done for today', 'Trade or loss limit reached.'];
   if (s.state === 'wide') return ['Skip today', 'The opening range is too wide, so the stop would be too big.'];
   if (s.setup) return ['Broke ' + (s.setup.dir > 0 ? 'above' : 'below') + ', wait', 'Needs a retest of ' + fmtNum(s.setup.level) + ' and a 5m close back ' + (s.setup.dir > 0 ? 'up' : 'down') + '.'];
@@ -3084,52 +3099,57 @@ function orbTopNode(){
   if (!TRADE_TF[M().tf]) box.append(h('div', {class:'bs'}, h('button', {class:'btn', text:'Open the 5m chart', onclick:() => setTf('5m')})));
   const d = r.days[r.days.length - 1], bar = d.bars[s.i], mid = (s.or.hi + s.or.lo) / 2, dir = (s.open || s.setup || {dir:bar.close >= mid ? 1 : -1}).dir;
   const c = ORB.checks(d, s.i, dir, s.or, r.mkt, ORB.DEF), up = dir > 0, live = orbToday() === s;
-  const ck = (ok, l, v) => box.append(h('div', {class:'ck'}, h('i', {class: ok == null ? '' : ok ? 'y' : 'n', text: ok == null ? '–' : ok ? '✓' : '✕'}), h('span', {text:l}), h('b', {class:'num', text:v})));
-  box.append(h('h4', null, (up ? 'Long' : 'Short') + ' checklist', h('span', {text:(live ? 'candle ' : 'last session, ') + orbClock(bar.min)})));
+  const ck = (ok, l, v) => box.append(h('div', {class:'ck'}, h('i', {class: ok == null ? '' : ok ? 'y' : 'n', role:'img', 'aria-label': ok == null ? 'No data' : ok ? 'Pass' : 'Fail', text: ok == null ? '–' : ok ? '✓' : '✕'}), h('span', {text:l}), h('b', {class:'num', text:v})));
+  box.append(h('h4', null, (up ? 'Long' : 'Short') + ' checklist', h('span', {text:(live ? 'latest finished candle, ' : 'last session, ') + orbClock(bar.min)})));
   ck(c.break, up ? 'Close above range high' : 'Close below range low', fmtNum(up ? s.or.hi : s.or.lo));
   ck(c.vwap, up ? 'Above VWAP' : 'Below VWAP', fmtNum(bar.vwap));
   ck(c.vol ? c.volOk : null, 'Volume vs usual at this time', c.vol ? c.vol.toFixed(1) + '× (1.5×)' : 'no data');
   ck(c.mkt, up ? 'QQQ above its VWAP' : 'QQQ below its VWAP', c.mkt == null ? 'no data' : c.mkt ? 'yes' : 'no');
-  ck(c.crosses < ORB.DEF.chop, 'Not chopping around VWAP', c.crosses + ' crosses');
+  ck(c.crosses < ORB.DEF.chop, 'Not chopping around VWAP', c.crosses + (c.crosses === 1 ? ' cross' : ' crosses'));
   ck(s.or.width <= s.maxOr, 'Opening range width', (s.or.width * 100).toFixed(1) + '% (max ' + (s.maxOr * 100).toFixed(1) + '%)');
   ck(live ? ORB.inWindow(ORB.ny(Date.now()).min, s.len, ORB.DEF) : null, 'Entry window, NY', s.len < 390 ? '9:45–11:30' : '9:45–11:30, 14–15:30');
-  if (c.mkt == null) box.append(h('p', {class:'warn', text:'QQQ data is missing, so check the market yourself.'}));
   return box;
 }
 function orbLogToday(){ const day = ORB.ny(Date.now()).day, a = M().orbLog.filter(x => x.day === day); return {n:a.length, loss:a.filter(x => x.r < 0).length}; }
 function orbCalc(out, logB){
-  const n = k => parseFloat(String(k).replace(',', '.')), a = n(orbLocal.acct), rk = n(orbLocal.risk), e = n(orbForm.entry), s = n(orbForm.stop), x = n(orbForm.exit);
-  out.textContent = ''; logB.disabled = !(e > 0 && s > 0 && x > 0 && e !== s);
+  const a = orbNum(orbLocal.acct, true), rk = orbNum(orbLocal.risk), e = orbNum(orbForm.entry), s = orbNum(orbForm.stop);
+  out.textContent = ''; logB.disabled = !orbTrade();
   if (!(a > 0 && rk > 0 && e > 0 && s > 0) || e === s) { out.append('Fill in account, risk, entry and stop.'); return; }
   const z = ORB.size(a, rk, e, s), g = e > s ? 1 : -1;
-  out.append(h('b', {class:'big', text:z.shares + ' shares ' + (g > 0 ? 'long' : 'short')}), 'Costs ', h('b', {text:'$' + z.cost.toFixed(0)}), ', loses ', h('b', {class:'down', text:'$' + z.risk.toFixed(2)}), ' at the stop. Sell half at ', h('b', {class:'up', text:fmtNum(e + g * 2 * Math.abs(e - s))}), '.');
+  out.append(h('b', {class:'big', text:z.shares + ' shares ' + (g > 0 ? 'long' : 'short')}), 'Costs ', h('b', {text:'$' + z.cost.toFixed(0)}), ', loses ', h('b', {class:'down', text:'$' + z.risk.toFixed(2)}), ' if it fills at the stop. A gap can cost more. Sell half at ', h('b', {class:'up', text:fmtNum(e + g * 2 * Math.abs(e - s))}), '.');
   if (!z.shares) out.append(h('p', {class:'warn', text:'Stop is too far for this risk. Skip it.'})); else if (z.capped) out.append(h('p', {class:'warn', text:'Limited by your account size, without margin.'}));
   if (rk > 1) out.append(h('p', {class:'warn', text:'More than 1% per trade is a lot for 5-minute trading.'}));
 }
+// the trade in the form, or null when a number is missing or wrong
+function orbTrade(){
+  const e = orbNum(orbForm.entry), p = orbNum(orbForm.stop), x = orbNum(orbForm.exit), q = String(orbForm.half || '').trim(), hf = q ? orbNum(q) : x;
+  return e > 0 && p > 0 && x > 0 && hf > 0 && e !== p ? {e, p, x, ...(q ? {h:hf} : {}), r:+(((x + hf) / 2 - e) / (e - p)).toFixed(2)} : null;
+}
+function orbFill(){ document.querySelectorAll('#dt input[data-k]').forEach(i => { if (i !== document.activeElement) i.value = orbForm[i.dataset.k]; }); if (orbFill.calc) orbFill.calc(); }
 function orbToolsNode(){
   const box = h('div'), out = h('div', {class:'res'}), logB = h('button', {class:'btn', text:'Save to journal'});
-  const calc = () => orbCalc(out, logB);
-  const inp = (l, o, k, ph) => { const i = h('input', {type:'text', inputmode:'decimal', placeholder:ph || '', value:o[k]}); i.oninput = () => { o[k] = i.value; if (o === orbLocal) try { localStorage.setItem('orb.v1', JSON.stringify(orbLocal)); } catch {} calc(); }; return h('label', null, l, i); };
-  box.append(h('h4', null, 'Position size'), h('div', {class:'f'}, inp('Account $', orbLocal, 'acct', '5000'), inp('Risk %', orbLocal, 'risk', '0.5'), inp('Entry', orbForm, 'entry'), inp('Stop', orbForm, 'stop')), out);
+  const calc = orbFill.calc = () => orbCalc(out, logB);
+  const inp = (l, o, k, ph) => { const i = h('input', {type:'text', inputmode:'decimal', placeholder:ph || '', value:o[k], 'data-k': o === orbForm ? k : null}); i.oninput = () => { o[k] = i.value; if (o === orbLocal) try { localStorage.setItem('orb.v1', JSON.stringify(orbLocal)); } catch {} calc(); }; return h('label', null, l, i); };
+  box.append(h('h4', null, 'Position size'), h('div', {class:'f'}, inp('Account $', orbLocal, 'acct', '5000'), inp('Risk %', orbLocal, 'risk', '0.5'), inp('Entry', orbForm, 'entry'), inp('Stop', orbForm, 'stop')), h('p', {text:'Account and risk are saved on this device only.'}), out);
   const s = orbToday(), dis = !(s && s.or && s.state !== 'building');
-  box.append(h('div', {class:'bs'}, h('button', {class:'btn', text:'Alert me at both range edges', disabled:dis ? '' : null, onclick:() => { const t = orbToday(); if (!t) return; addAlert(curItem(), +t.or.hi.toFixed(2)); addAlert(curItem(), +t.or.lo.toFixed(2)); toast('Alerts set at ' + fmtNum(t.or.hi) + ' and ' + fmtNum(t.or.lo), 2400); }})));
+  box.append(h('div', {class:'bs'}, h('button', {class:'btn', text:'Alert me at both range edges', disabled:dis ? '' : null, onclick:() => { const t = orbToday(); if (!t) return; for (const v of [t.or.hi, t.or.lo]) { const px = +v.toFixed(2); if (!M().alerts.some(a => a.on && a.price === px && idOf(a.it) === idOf(curItem()))) addAlert(curItem(), px); } toast('Alerts set at ' + fmtNum(t.or.hi) + ' and ' + fmtNum(t.or.lo), 2400); }})));
   const L = M().orbLog, st = ORB.stats(L), td = orbLogToday();
-  box.append(h('h4', null, 'My paper trades', h('span', {text:L.length + ' of 30'})));
+  box.append(h('h4', null, 'My paper trades', h('span', {text:L.length + ' saved' + (L.length < 30 ? ', aim for 30' : L.length > 8 ? ', last 8 shown' : '')})));
   if (td.loss >= 2 || td.n >= 3) box.append(h('p', {class:'warn', text:(td.loss >= 2 ? '2 losses' : '3 trades') + ' today. Stop until tomorrow.'}));
-  box.append(h('div', {class:'f'}, inp('Exit price', orbForm, 'exit'), h('label', null, '\u00a0', logB)));
-  logB.onclick = () => { const e = parseFloat(orbForm.entry), p = parseFloat(orbForm.stop), x = parseFloat(orbForm.exit); if (!(e > 0 && p > 0 && x > 0) || e === p) return;
-    M().orbLog.push({id:uid(), t:Date.now(), day:ORB.ny(Date.now()).day, s:proxyOf(curItem()), e, p, x, r:+((x - e) / (e - p)).toFixed(2)}); M().orbLog = M().orbLog.slice(-300); touchMeta(); orbForm.exit = ''; renderOrb(true); };
+  box.append(h('div', {class:'f'}, inp('Half sold at (optional)', orbForm, 'half'), inp('Final exit', orbForm, 'exit')), h('div', {class:'bs'}, logB));
+  logB.onclick = () => { const t = orbTrade(); if (!t) return;
+    M().orbLog.push({id:uid(), t:Date.now(), day:ORB.ny(Date.now()).day, s:proxyOf(curItem()), ...t}); M().orbLog = M().orbLog.slice(-300); touchMeta(); orbForm.exit = orbForm.half = ''; renderOrb(true); };
   if (L.length) box.append(h('div', {class:'res'}, h('b', {text:Math.round(st.win * 100) + '%'}), ' won, average ', h('b', {class:st.avg >= 0 ? 'up' : 'down', text:(st.avg > 0 ? '+' : '') + st.avg.toFixed(2) + 'R'}), ', total ' + (st.sum > 0 ? '+' : '') + st.sum.toFixed(1) + 'R'));
   for (const x of L.slice(-8).reverse()) box.append(h('div', {class:'jr'}, h('span', {text:x.day.slice(5)}), h('span', {text:x.s + ' ' + (x.e > x.p ? 'long ' : 'short ') + fmtNum(x.e)}), h('b', {class:x.r >= 0 ? 'up' : 'down', text:(x.r > 0 ? '+' : '') + x.r.toFixed(2) + 'R'}),
-    h('button', {title:'Delete', 'aria-label':'Delete trade', svg:svg(ICON.x), onclick:() => { M().orbLog = M().orbLog.filter(y => y !== x); touchMeta(); renderOrb(true); }})));
+    h('button', {title:'Delete', 'aria-label':'Delete trade', svg:svg(ICON.x), onclick:() => { M().orbLog = M().orbLog.filter(y => y !== x); M().orbDel = [...M().orbDel, x.id].slice(-300); touchMeta(); renderOrb(true); }})));
   calc(); return box;
 }
 function orbRecordNode(){
   const box = h('div'), r = ORBD.res; if (!r) return box; const t = r.stats;
   box.append(h('h4', null, 'These rules on past candles', h('span', {text:r.sessions.filter(x => x.or).length + ' sessions'})),
     h('div', {class:'res'}, t.n ? [h('b', {text:t.n + (t.n === 1 ? ' trade' : ' trades')}), ', ' + Math.round(t.win * 100) + '% won, total ', h('b', {class:t.sum >= 0 ? 'up' : 'down', text:(t.sum > 0 ? '+' : '') + t.sum.toFixed(1) + 'R'})] : 'No trade passed every rule.'),
-    h('p', {class:'warn', text:'Not a proven edge. On 9 stocks over 60 days these rules made 52 trades and lost about 2.5R in total, costs included.'}),
-    h('p', {text:'Yahoo prices, up to about 30 seconds late. Signals use finished 5m candles only.'}));
+    h('p', {class:'warn', text:'Not a proven edge. On 9 stocks over 60 days these rules made 56 trades and lost about 3R in total, costs included.'}),
+    h('p', {text:'Yahoo prices, usually under a minute late. Signals use finished 5m candles only.'}));
   return box;
 }
 function renderOrb(full){
@@ -3137,8 +3157,10 @@ function renderOrb(full){
   if (!orbOk()) { box.textContent = ''; box.append(h('p', {text:'These tools work on US stocks. Open one:'}), h('div', {class:'bs'}, ...['ANT', 'NVDA'].map(s => h('button', {class:'btn', text:s, onclick:() => openOrb(s)})))); return; }
   if (!M().orb) { box.textContent = ''; box.append(h('div', {class:'st'}, h('div', null, h('b', {text:'Opening range breakout'}), h('small', {text:'Range, VWAP, checklist, position size and a paper trade journal for ' + curItem().n + '.'}))), h('div', {class:'bs'}, h('button', {class:'btn', text:'Turn on', onclick:() => setOrb(true)}))); return; }
   if (full || !box.querySelector('.dt-a')) { box.textContent = ''; box.append(h('div', {class:'dt-a'}), h('div', {class:'dt-b'}, orbToolsNode()), h('div', {class:'dt-c'})); }
-  box.querySelector('.dt-a').replaceChildren(orbTopNode()); box.querySelector('.dt-c').replaceChildren(orbRecordNode());   // the inputs in the middle are left alone while you type
-  const ab = box.querySelector('.dt-b .bs .btn'), s = orbToday(); if (ab) ab.disabled = !(s && s.or && s.state !== 'building');
+  const A = box.querySelector('.dt-a'), fi = [...A.querySelectorAll('button')].indexOf(document.activeElement);
+  A.replaceChildren(orbTopNode()); if (fi >= 0) { const b = A.querySelectorAll('button')[fi]; if (b) b.focus(); }
+  box.querySelector('.dt-c').replaceChildren(orbRecordNode());   // the inputs in the middle are left alone while you type
+  const ab = box.querySelector('.dt-b .bs .btn'), s = orbToday(); if (ab) ab.disabled = !(s && s.or && s.state !== 'building') || orbLate();
 }
 function setOrb(on){ M().orb = on; touchMeta(); if (on && orbOk() && !TRADE_TF[M().tf]) { setTf('5m'); return; } orbReset(); runAuto(); }
 function openOrb(sym){ const it = M().watch.find(w => proxyOf(w) === sym) || mk('NASDAQ', sym, 'Market', sym === 'ANT' ? 'Anthropic' : 'Nvidia'); M().orb = true; M().tf = '5m'; touchMeta(); select(it); if (isPhone()) setTab('w'); }
@@ -3235,7 +3257,7 @@ document.addEventListener('keydown', e => {
   else if (!e.ctrlKey && !e.metaKey && !e.altKey && /^[a-zA-Z0-9]$/.test(e.key)) { openSearch(e.key); e.preventDefault(); }
 });
 $('#alertBtn').onclick = () => openAlertDlg();
-function wTab(al, dt){ $('#tabWl').classList.toggle('on', !al && !dt); $('#tabAl').classList.toggle('on', al); $('#tabDt').classList.toggle('on', !!dt); $('#wl').hidden = al || !!dt; $('#al').hidden = !al; $('#dt').hidden = !dt; $('#det').hidden = !!dt;
+function wTab(al, dt){ $('#tabWl').classList.toggle('on', !al && !dt); $('#tabAl').classList.toggle('on', al); $('#tabDt').classList.toggle('on', !!dt); for (const [i, on] of [['#tabWl', !al && !dt], ['#tabAl', al], ['#tabDt', !!dt]]) $(i).setAttribute('aria-pressed', String(!!on)); $('#wl').hidden = al || !!dt; $('#al').hidden = !al; $('#dt').hidden = !dt; $('#det').hidden = !!dt;
   document.querySelector('.wcols').hidden = !!dt; document.querySelector('.wcols').style.visibility = al ? 'hidden' : ''; $('#wAdd').hidden = al || !!dt; $('#editBtn').hidden = !!dt; if (al) renderAlerts(); if (dt) { renderOrb(true); orbLoad(); } }
 $('#tabWl').onclick = () => wTab(false);
 $('#tabAl').onclick = () => wTab(true);
@@ -3680,7 +3702,13 @@ async function push(){
 function merge(remote){
   let changed = false, needPush = false;
   const rt = remote.meta && remote.meta.t || 0, lt = S.meta.t || 0;
+  const jl = S.meta, jr = cleanMeta(remote.meta ? JSON.parse(JSON.stringify(remote.meta)) : {});   // the paper journal is joined trade by trade, so two devices never overwrite each other
+  const del = [...new Set([...jr.orbDel, ...jl.orbDel])].slice(-300), log = [...new Map([...jr.orbLog, ...jl.orbLog].map(x => [x.id, x])).values()].filter(x => !del.includes(x.id)).sort((a, b) => a.t - b.t).slice(-300);
   if (rt > lt) { S.meta = cleanMeta(remote.meta); changed = true; } else if (lt > rt) needPush = true;
+  const ids = a => a.map(x => x.id).sort().join();
+  if (ids(log) !== ids(jl.orbLog)) changed = true;
+  if (ids(log) !== ids(jr.orbLog) || del.length !== jr.orbDel.length) needPush = true;
+  S.meta.orbLog = log; S.meta.orbDel = del;
   const rd = remote.draws && typeof remote.draws === 'object' ? remote.draws : {};
   for (const [id, d] of Object.entries(rd)) { if (!d || !Array.isArray(d.o)) continue; const l = S.draws[id];
     if (!l || (d.t || 0) > (l.t || 0)) { S.draws[id] = d; changed = true; } else if ((l.t || 0) > (d.t || 0)) needPush = true; }
