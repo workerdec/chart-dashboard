@@ -677,6 +677,15 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
 
 .vt3{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:7px 16px;font-size:12px;margin:12px 0 4px;align-items:baseline}.vt3 span{color:var(--t2)}.vt3 i{font-style:normal;color:var(--t3);font-size:11px;text-align:right}.vt3 b{font-weight:600;text-align:right;min-width:62px}.vt3 b.w{color:var(--t3)}.vt3 span:first-child{color:var(--t3);font-size:11px}.vt3 small{grid-column:1/-1;color:var(--t3);font-size:11px;line-height:15px}
 @media (max-width:820px){.vt3{font-size:14px;gap:9px 18px}.vt3 i,.vt3 small,.vt3 span:first-child{font-size:12.5px;line-height:17px}}
+
+.row .s b .fm,.fm{display:inline-block;width:9px;height:9px;margin-left:5px;vertical-align:0}.row .s b .fm{align-self:center}.fm svg{display:block;width:9px;height:9px;fill:var(--draw)}.fm.out svg{fill:var(--down)}.fm.perpOut svg{fill:var(--t3)}.vt .fm{margin:0}
+.fb{display:grid;gap:5px;margin:12px 0 4px;padding:9px 11px;border:1px solid rgba(230,178,89,.4);border-radius:6px;font-size:12px;line-height:17px;color:var(--t2)}.fb.out{border-color:rgba(240,97,109,.5)}.fb.in,.fb.perpOut{border-color:var(--line2)}.fb>b{color:var(--draw);font-weight:600}.fb.out>b{color:var(--down)}.fb.in>b,.fb.perpOut>b{color:var(--t1)}.fb small{color:var(--t3);font-size:11px}.fb a,.fn a{color:var(--accent2);text-decoration:none}.fb a:hover,.fn a:hover{text-decoration:underline}
+.fp{display:flex;gap:22px}.fp span{display:grid}.fp b{color:var(--down);font-weight:600}
+.fn{padding:7px 12px;font-size:12.5px}.fn>div:first-child{display:flex;gap:8px;align-items:baseline}.fn b{font-weight:500}.fn b.up{color:var(--up)}.fn b.down{color:var(--down)}.fn b.mid{color:var(--draw)}.fn small{flex:1;color:var(--t3);font-size:11px}.fn a{font-size:11px}.fc{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:3px}.fc button{color:var(--t2);font-size:12px;min-height:20px}.fc button:hover{color:var(--t1);text-decoration:underline}.fc .mine{color:var(--t1);font-weight:600}.vt b.up{color:var(--up)}
+.tr{padding:2px 0 6px}.tr-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:2px 12px 7px}.tr-h b{font-size:15px;font-weight:600}.tr-h b.up{color:var(--up)}.tr-h b.down{color:var(--down)}.tr-h b.mid{color:var(--draw)}.tr-h small{color:var(--t3);font-size:11px}
+.tr-p{display:flex;gap:4px;padding:0 12px 8px}.tr-p i{flex:1;font-style:normal;text-align:center;border-top:4px solid var(--line2);padding-top:3px;line-height:13px}.tr-p i.on.up{border-color:var(--up)}.tr-p i.on.mid{border-color:var(--draw)}.tr-p small{font-size:10.5px;color:var(--t3)}.tr-p .on small{color:var(--t1)}
+.tr details{padding:2px 12px;font-size:11.5px;line-height:1.5;color:var(--t3)}.tr summary{cursor:pointer;color:var(--accent2);padding:3px 0}.tr details p{margin:4px 0 7px}.tr-t{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:3px 16px;margin:6px 0;color:var(--t2)}.tr-t small{color:var(--t3);font-size:11px}.tr-t :nth-child(3n+2),.tr-t :nth-child(3n){text-align:right}
+@media (max-width:820px){.fb{font-size:14px;line-height:20px;margin:12px 0}.fb small,.fn small,.fn a,.tr-h small{font-size:12.5px}.fn{padding:9px 16px;font-size:14px}.fc button{min-height:36px;font-size:14px}.fc{gap:2px 16px}.tr-h,.tr-p,.tr details{padding-left:16px;padding-right:16px}.tr details{font-size:13px}.tr summary{padding:9px 0}.tr-p small{font-size:12px}}
 </style>
 </head>
 <body>
@@ -787,6 +796,7 @@ a.tb{text-decoration:none}.radar-link{color:#4C8DFF}
 <script src="maths.js?v=3"></script>
 <script src="merge.js?v=3"></script>
 <script src="score.js?v=1"></script>
+<script src="flags.js?v=1"></script>
 <script src="icons.js?v=1"></script>
 <script>
 (() => {
@@ -876,6 +886,7 @@ const DS_TF = {'1m':'1','5m':'5','15m':'15','1h':'60','4h':'240','1D':'1D','1W':
 
 // ---------- indicators ----------
 const IND_LIB = [
+  ['INOUT','In or out? The trend rule, 0 to 6',0,[]],
   ['DRAWDOWN','How far is it under its high?',0,[365]],
   ['RELSTR','Is it beating Bitcoin? (stocks: QQQ)',0,[20]],
   ['FUNDING','Which side pays to hold, longs or shorts?',0,[]],
@@ -1228,6 +1239,7 @@ function indOff(n, it, tf){
   if (n === 'FUNDING') return src === 'binance' || src === 'okx' ? '' : 'only for Binance and OKX coins';
   if (n === 'PERPVOL') return VOLN[src] ? '' : 'only for Binance and OKX coins';
   if (n === 'NETBUY') return src === 'binance' ? '' : 'only for Binance coins';
+  if (n === 'INOUT') return tf === '1D' ? '' : 'only on 1D, the timeframe it was tested on';
   if (n === 'DRAWDOWN') return ms >= 864e5 ? '' : 'shown on 1D and higher';
   if (n === 'PREVLVL') return ms <= 144e5 ? '' : 'shown on 4h and lower';
   return '';
@@ -1282,6 +1294,7 @@ const fillTo = (key, base, up, dn) => ({ctx, chart:ch, indicator, bounding, xAxi
     const end = () => { if (a != null) { ctx.lineTo(z, y0); ctx.lineTo(a, y0); ctx.closePath(); } a = null; };
     for (let i = Math.max(0, v.from - 1); i < Math.min(R.length, v.to + 1); i++) { const q = R[i] && R[i][key]; if (q == null) { end(); continue; } const x = xAxis.convertToPixel(i), y = yAxis.convertToPixel(q); if (a == null) { a = x; ctx.moveTo(x, y); } else ctx.lineTo(x, y); z = x; } end(); ctx.fill(); ctx.restore(); } }
   ctx.strokeStyle = 'rgba(122,129,140,.55)'; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(0, Math.round(y0) + .5); ctx.lineTo(bounding.width, Math.round(y0) + .5); ctx.stroke(); ctx.restore(); return false; };
+K.registerIndicator({name:'INOUT', shortName:'In or out', calcParams:[], precision:0, minValue:0, maxValue:6, figures:[{key:'io', title:'', type:'bar', baseValue:0, styles:({data}) => { const n = (data.current || {}).io || 0, c = n * 2 >= (data.current || {}).of ? 'rgba(39,173,117,.8)' : 'rgba(230,178,89,.8)'; return {style:'fill', color:c, borderColor:c}; }}], calc:L => M().tf !== '1D' ? L.map(() => ({})) : NFLAG.trend(L.map(d => d.close)).map((x, i) => i < 30 ? {} : {io:x.n, of:x.of})});
 K.registerIndicator({name:'DRAWDOWN', shortName:'From high', calcParams:[365], precision:1, maxValue:0, figures:[line('dd', '')], draw:fillTo('dd', 0, null, 'rgba(240,97,109,.16)'), calc:(L, {calcParams:p}) => named('dd', CM.drawdown(L, p[0], !histMore))});
 K.registerIndicator({name:'RELSTR', shortName:'Relative return', calcParams:[20], precision:1, figures:[line('rel', '')], draw:fillTo('rel', 0, 'rgba(79,209,197,.15)', 'rgba(230,159,0,.15)'), calc:FEED_CALC.RELSTR});
 K.registerIndicator({name:'VOLRANK', shortName:'Calm or wild', calcParams:[20, 365], precision:0, minValue:0, maxValue:100, figures:[line('rank', '')], draw:fillTo(null, 50), calc:(L, {calcParams:p}) => defined(CM.volRank(L, p[0], p[1] || 365))});
@@ -1298,6 +1311,7 @@ K.registerIndicator({name:'PREVLVL', shortName:'Day and week before', series:'pr
 // what the legend says next to a reading
 const pc1 = v => (v > 0 ? '+' : v < 0 ? MINUS : '') + Math.abs(v).toFixed(1) + '%', UPC = 'var(--up)', DNC = 'var(--down)', T2C = 'var(--t2)';
 const LEG_TXT = {
+  INOUT:(r, last) => [(r.io ? 'in, ' + r.io + ' of ' + r.of : 'out') + (last ? ' if it closes here' : ''), r.io * 2 >= r.of && r.io ? UPC : r.io ? '#e6b259' : DNC],
   DRAWDOWN:r => [pc1(r.dd), r.dd < -0.05 ? DNC : T2C], RELSTR:(r, last, it) => [pc1(r.rel) + ' against ' + (benchOf(it) === QQQ_B ? 'QQQ' : 'Bitcoin'), r.rel >= 0 ? '#4fd1c5' : '#e69f00'],
   VOLRANK:r => r.vol == null ? null : [r.vol.toFixed(1) + '% a candle' + (r.rank == null ? '' : ', wilder than ' + Math.round(r.rank) + '% of the time'), T2C], RVOL:(r, last) => [r.rv.toFixed(1) + '×' + (last ? ' so far' : ''), r.rv >= 1 ? '#56b4e9' : T2C],
   PERPVOL:r => [compact(r.pv), '#e69f00'],
@@ -1336,7 +1350,8 @@ function drawAlerts(){
     chart.createOverlay({name:'horizontalStraightLine', groupId:'alert', lock:true, onRightClick:e => { e.preventDefault && e.preventDefault(); return false; }, points:[{timestamp:Date.now(), value:a.price}],
       styles:{line:{color:'#ff9f1a', size:1, style:'dashed', dashedValue:[6,4]}, point:{radius:0, borderSize:0}}});
 }
-function renderAlerts(){
+function renderAlerts(){ priceAlerts(); const box = $('#al'); if (box) box.append(flagList()); }
+function priceAlerts(){
   const box = $('#al'); if (!box) return; box.textContent = '';
   const list = M().alerts || [];
   $('#tabAl').textContent = 'Alerts' + (list.filter(a => a.on).length ? ' ' + list.filter(a => a.on).length : '');
@@ -1877,7 +1892,7 @@ $('#logBtn').onclick = () => setScale('logarithm');
 $('#pctBtn').onclick = () => setScale('percentage');
 
 // ---------- legend over the chart (symbol, OHLC, one row per indicator) ----------
-const SHORT = {DRAWDOWN:'From high', RELSTR:'Relative return', FUNDING:'Funding', NETBUY:'Buyers vs sellers', RVOL:'Volume vs usual', VOLRANK:'Calm or wild', PREVLVL:'Day and week before', STOCHRSI:'Stoch RSI', STOCH:'Stochastic', VOL:'Spot volume', PERPVOL:'Perps volume', SMA:'SMMA', ICHIMOKU:'Ichimoku'};
+const SHORT = {INOUT:'In or out', DRAWDOWN:'From high', RELSTR:'Relative return', FUNDING:'Funding', NETBUY:'Buyers vs sellers', RVOL:'Volume vs usual', VOLRANK:'Calm or wild', PREVLVL:'Day and week before', STOCHRSI:'Stoch RSI', STOCH:'Stochastic', VOL:'Spot volume', PERPVOL:'Perps volume', SMA:'SMMA', ICHIMOKU:'Ichimoku'};
 const wholeP = (n, i) => !(n === 'SAR' || n === 'VWAP' || (i === 1 && (n === 'BOLL' || n === 'SUPERTREND')));   // lengths are whole candles; only steps and band widths may have decimals
 const fixP = (n, p) => p.map((v, i) => wholeP(n, i) ? Math.max(1, Math.round(v)) : v);
 const lineColor = (x, k) => x.c[k] || PALETTE[k % PALETTE.length];
@@ -2101,7 +2116,7 @@ function buildIndicators(){
     if (indOff(x.n, curItem(), M().tf)) continue;
     const opts = {name:x.n, id:'i_' + x.id, visible:!x.hide, calcParams:x.p, styles:lineStyles([0,1,2,3,4,5].map(k => lineColor(x, k)))};
     if (lib.main) { opts.paneId = 'candle_pane'; chart.createIndicator(opts, true); }
-    else { opts.paneId = 'p_' + x.id; chart.createIndicator(opts, false); chart.setPaneOptions({id:'p_' + x.id, height: ['VOL', 'PERPVOL', 'RVOL', 'FUNDING', 'NETBUY'].includes(x.n) ? 72 : ['DRAWDOWN', 'RELSTR', 'VOLRANK'].includes(x.n) ? 88 : 110}); }
+    else { opts.paneId = 'p_' + x.id; chart.createIndicator(opts, false); chart.setPaneOptions({id:'p_' + x.id, height: ['VOL', 'PERPVOL', 'RVOL', 'FUNDING', 'NETBUY', 'INOUT'].includes(x.n) ? 72 : ['DRAWDOWN', 'RELSTR', 'VOLRANK'].includes(x.n) ? 88 : 110}); }
     builtInd.push('i_' + x.id);
   }
   buildLegend(); setTimeout(() => { positionLegend(); scheduleLegend(); }, 60); indTwo();
@@ -3984,7 +3999,7 @@ let sideNow = 'w';
 function sideTab(t){ sideNow = t; const T = [['w', '#tabWl', '#wl'], ['sc', '#tabSc', '#sc'], ['news', '#tabNw', '#nw'], ['a', '#tabAl', '#al'], ['d', '#tabDt', '#dt']];
   for (const [k, b, p] of T) { $(b).classList.toggle('on', k === t); $(b).setAttribute('aria-pressed', String(k === t)); $(p).hidden = k !== t; }
   sideInk(); $('#det').hidden = t === 'd' || t === 'news' || t === 'sc'; const c = document.querySelector('.wcols'); c.hidden = t === 'd' || t === 'news' || t === 'sc'; c.style.visibility = t === 'a' ? 'hidden' : ''; $('#wAdd').hidden = t !== 'w'; $('#editBtn').hidden = t === 'd' || t === 'news' || t === 'sc';
-  if (t === 'a') renderAlerts(); if (t === 'd') { renderOrb(true); orbLoad(); } if (t === 'news') { NW.hot = 0; loadNews(); } if (t === 'sc') { SV.was = ''; renderScore(); scoreAll(); } }
+  if (t === 'a') { renderAlerts(); loadFlags(); } if (t === 'd') { renderOrb(true); orbLoad(); } if (t === 'news') { NW.hot = 0; loadNews(); } if (t === 'sc') { SV.was = ''; renderScore(); scoreAll(); } }
 function sideInk(){ const k = $('.wtabs .ink'), b = $('.wtabs button.on'); if (k && b && b.offsetWidth) { k.style.width = b.offsetWidth + 'px'; k.style.transform = `translateX(${b.offsetLeft}px)`; } }
 addEventListener('resize', sideInk);
 const wTab = (al, dt) => sideTab(dt ? 'd' : al ? 'a' : 'w');
@@ -4113,6 +4128,7 @@ function renderDet(force){
       h('div', {class:'bar'}, h('i', {style:`left:calc(${(pos * 100).toFixed(1)}% - 1px)`})),
       h('div', {class:'vv num'}, h('span', null, 'Low ', h('b', {text:fmtNum(x.lo)})), h('span', null, 'High ', h('b', {text:fmtNum(x.hi)})))));
   }
+  { const f = flagBox(it); if (f) m.prepend(f); }
   const vn = VOLN[srcOf(it)]; if (vn) { loadVols(); loadPerps(it); m.append(volTable(it, x.vol, vn)); }
   const kv = h('div', {class:'kv num'});
   const add = (k, v) => { if (v) kv.append(h('span', {text:k}), h('span', {text:v})); };
@@ -4173,7 +4189,7 @@ function renderWatch(){
       const id = idOf(it), q = prices[id];
       const dir = q && isFinite(q.c) ? (q.c >= 0 ? 'up' : 'down') : '';
       const row = h('div', {class:'row' + (id === cur ? ' on' : ''), draggable: isPhone() || WS.k ? null : 'true', role:'button', tabindex:'0', 'aria-current': id === cur ? 'true' : null, 'data-k':id, onclick:() => select(it), onkeydown:byKey(() => select(it))},
-        h('div', {class:'s'}, iconEl(it), h('div', {style:'min-width:0'}, h('b', null, ...nameParts(it)), h('span', {class:'ex', text: it.k === 'dex' ? (it.chainName || it.c) : (it.x || exOf(it))}))),
+        h('div', {class:'s'}, iconEl(it), h('div', {style:'min-width:0'}, h('b', null, ...(p => [p[0], flagMark(it), ...p.slice(1)])(nameParts(it))), h('span', {class:'ex', text: it.k === 'dex' ? (it.chainName || it.c) : (it.x || exOf(it))}))),
         (() => { const r = scoreOf(it); return h('span', {class:'sc num ' + (r ? scCls(r.n) : ''), 'data-sc':id, title:r ? 'Score ' + scNum(r.n) + ', ' + scWord(it, r.n).toLowerCase() : null, text:r ? scNum(r.n) : ''}); })(),
         h('span', {class:'sp', 'data-sp':id, title:SPK[id] ? '7 days ' + fmtPct(spkCh(id)) : null, svg:sparkSvg(id)}),
         h('span', {class:'n num' + (q ? '' : ' dim'), text: q ? fmtPx(q) : srcOf(it) === 'tv' && !isPhone() ? 'TradingView' : '—', 'data-px':id}),
@@ -4367,12 +4383,12 @@ const NW = {all:false, mark:(() => { try { return localStorage.getItem('charts.n
 async function newsFor(kind, names){ const key = kind + names.join('|'), m = nwMemo[key]; if (m && Date.now() - m.t < 3e5) return m.d; const d = await getJSON(`${BARS_URL}/news?k=${kind}&n=${encodeURIComponent(names.join('|'))}`); if (!Array.isArray(d.items)) throw new Error(d.error || 'news'); for (const k in nwMemo) if (Date.now() - nwMemo[k].t > 3e5) delete nwMemo[k]; nwMemo[key] = {t:Date.now(), d}; return d; }
 // Binance's own notices about listing and delisting
 let bnT = 0, bnBad = false, bnN = (() => { try { const x = JSON.parse(localStorage.getItem('charts.bn')); return Array.isArray(x) && x.length ? x : null; } catch { return null; } })();
-async function binNotices(){ if (bnN && Date.now() - bnT < 9e5) return bnN; const one = async (c, tag) => { const j = await getJSON(`https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&catalogId=${c}&pageNo=1&pageSize=50`, 1); return ((((j.data || {}).catalogs || [])[0] || {}).articles || []).map(a => ({t:+a.releaseDate, h:String(a.title), s:'Binance notice', u:'https://www.binance.com/en/support/announcement/' + encodeURIComponent(a.code), tag, pin:1})); };
-  const r = await Promise.allSettled([one(161, 'Delisting'), one(48, 'Listing')]); const tags = ['Delisting', 'Listing']; bnBad = r.some(x => x.status !== 'fulfilled');
-  bnN = r.flatMap((x, i) => x.status === 'fulfilled' ? x.value : (bnN || []).filter(y => y.tag === tags[i])).filter(x => Date.now() - x.t < 30 * 864e5); bnT = bnBad ? Date.now() - 84e4 : Date.now(); try { localStorage.setItem('charts.bn', JSON.stringify(bnN)); } catch {} return bnN; }
+async function binNotices(){ if (bnN && Date.now() - bnT < 17e4) return bnN; const one = async (c, tag) => { const j = await getJSON(`https://www.binance.com/bapi/composite/v1/public/cms/article/list/query?type=1&catalogId=${c}&pageNo=1&pageSize=50`, 1); return ((((j.data || {}).catalogs || [])[0] || {}).articles || []).map(a => ({t:+a.releaseDate, h:String(a.title), s:'Binance notice', u:'https://www.binance.com/en/support/announcement/' + encodeURIComponent(a.code), tag, pin:1})); };
+  const r = await Promise.allSettled([one(161, 'Delisting'), one(48, 'Listing'), one(49, 'Monitoring').then(l => l.filter(x => /monitoring tag/i.test(x.h)))]); const tags = ['Delisting', 'Listing', 'Monitoring']; bnBad = r.some(x => x.status !== 'fulfilled');
+  bnN = r.flatMap((x, i) => x.status === 'fulfilled' ? x.value : (bnN || []).filter(y => y.tag === tags[i])).filter(x => Date.now() - x.t < 45 * 864e5); bnT = bnBad ? Date.now() - 11e4 : Date.now(); try { localStorage.setItem('charts.bn', JSON.stringify(bnN)); } catch {} return bnN; }
 const symIn = (b, t) => new RegExp('(^|[^A-Z0-9])(1000)?' + b.replace(/[^A-Z0-9]/g, '') + '(USDT|USDC|FDUSD|TRY|BTC|BNB)?($|[^A-Z0-9])').test(t);
 const NTAG = [['Hack', /\b(hack(ed|er|ers)?|exploit(ed)?|breach|drain(ed)?|stolen|phishing)\b/i], ['Delisting', /\bdelist/i], ['Legal', /\b(lawsuit|sues?|sued|SEC|court|charges|settle(s|ment)?|probe|fine[ds]?)\b/], ['Unlock', /\b(token )?unlocks?\b/i], ['ETF', /\bETFs?\b/], ['Listing', /\b(lists|listed|listing)\b/i], ['Buyback', /\b(buybacks?|burns?|burned)\b/i], ['Upgrade', /\b(upgrade|mainnet|hard fork|testnet)\b/i], ['Funding round', /\b(raises|raised) (over |about |nearly |another )?[$€£]|\b(funding round|series [a-d])\b/i], ['Earnings', /\b(earnings|revenue|guidance)\b/i]];
-const NRISK = new Set(['Hack', 'Delisting', 'Legal', 'Unlock']);
+const NRISK = new Set(['Monitoring', 'Hack', 'Delisting', 'Legal', 'Unlock']);
 // the same story from several papers becomes one row
 function joinNews(list){ const STOP = new Set('the a an of to in on for and as at by with from is are its after over new crypto token coin price'.split(' ')), W = t => new Set(t.toLowerCase().replace(/[^\p{L}\p{N}$%. ]/gu, ' ').split(/\s+/).filter(x => x.length > 1 && !STOP.has(x))), out = [];
   for (const x of [...list].sort((a, b) => b.t - a.t)) { const w = W(x.h), hit = out.find(o => !o.pin && !x.pin && Math.abs(o.t - x.t) < 2592e5 && (() => { let k = 0; for (const q of w) if (o.w.has(q)) k++; return k / Math.min(w.size, o.w.size) >= 0.6 && k >= 4; })()); if (hit) { hit.more.push(x); continue; } out.push({...x, w, more:[], tag:x.tag || (NTAG.find(([, r]) => r.test(x.h)) || [])[0]}); } return out; }
@@ -4402,7 +4418,7 @@ function renderNews(){
   const seg = (on, t, fn, f) => h('button', {class:on ? 'on' : '', text:t, 'aria-pressed':String(on), 'data-f':f, onclick:fn});
   box.append(h('div', {class:'nw-h'}, seg(!NW.all, it.k === 'dex' ? it.n.split('/')[0] : baseOf(it), () => { if (NW.all) { NW.all = false; loadNews(); } }, 'one'), seg(NW.all, 'My coins', () => { if (!NW.all) { NW.all = true; loadNews(); } }, 'all'), h('span', {class:'grow'}),
     h('button', {class:'nw-m' + (NW.mark ? ' on' : ''), text:'On chart', title:'Mark headlines under the candles', 'aria-pressed':String(NW.mark), 'data-f':'mark', onclick:() => { NW.mark = !NW.mark; try { localStorage.setItem('charts.nw', NW.mark ? '1' : '0'); } catch {} markNews(); renderNews(); }})));
-  if (isPhone() && !NW.all) { const vn = VOLN[srcOf(it)]; if (vn) { loadVols(); loadPerps(it); const v = volTable(it, (info[idOf(it)] || {}).vol, vn); v.style.padding = '0 16px'; box.append(v); } const r = readRows(it); if (r) box.append(r); }
+  if (isPhone() && !NW.all) { const fb = flagBox(it); if (fb) { fb.style.margin = '12px 16px 0'; box.append(fb); } const vn = VOLN[srcOf(it)]; if (vn) { loadVols(); loadPerps(it); const v = volTable(it, (info[idOf(it)] || {}).vol, vn); v.style.padding = '0 16px'; box.append(v); } const r = readRows(it); if (r) box.append(r); }
   if (NW.state === 'load' && !NW.list.length) { for (let i = 0; i < 6; i++) box.append(h('div', {class:'nw-sk'}, h('i'), h('i'))); return; }
   if (NW.state === 'fail') { box.append(h('div', {class:'empty', role:'status'}, 'The news did not load. ', h('button', {class:'btn', text:'Try again', onclick:loadNews}))); return; }
   if (!NW.list.length) box.append(h('div', {class:'empty', text:'No headlines in the last ' + (NW.all ? 'week.' : '3 weeks.')}));
@@ -4427,10 +4443,51 @@ function markNews(){ if (mode !== 'kc') return; chart.removeOverlay({groupId:'ne
   for (const x of NW.list) { if (x.t < L[0].timestamp) continue; const i = Math.min(L.length - 1, idxOf(x.t)), g = by.get(i) || {n:0, t:x.t, v:0}; g.n++; g.v += (x.tone || {}).v || 0; by.set(i, g); }
   for (const [i, g] of by) chart.createOverlay({name:'newsDot', groupId:'news', lock:true, zLevel:-10, points:[{timestamp:L[i].timestamp, value:L[i].low}], extendData:g, onClick:() => { sideTab('news'); NW.hot = g.t; renderNews(); if (isPhone()) setTab('w'); const e = $('#nw .hot'); if (e) e.scrollIntoView({block:'center'}); return true; }, onRightClick:e => { e.preventDefault && e.preventDefault(); return true; }}); }
 
+// ---------- Binance warnings: coins it is removing or has put on its watch list ----------
+const FL = {f:{}, all:[], perp:null, t:0, bad:false, run:null, tag:null, on:(() => { try { return localStorage.getItem('charts.fa') !== '0'; } catch { return true; } })()};
+try { const x = JSON.parse(localStorage.getItem('charts.fl')); if (x && Array.isArray(x.tag) && Date.now() - x.t < 6048e5) { FL.tag = x.tag; FL.f = NFLAG.flags(bnN || [], x.tag, Date.now()); } } catch {}
+// how the price moved after such a notice: middle case of the last two years (newcoinlistings.com, December 2026)
+const FL_PAST = {out:['106 removals', -15, -22, -41], watch:['119 coins that got the tag', -8, -13, -18]};
+const flagOf = it => it.k === 'tv' && !proxyOf(it) && (srcOf(it) === 'binance' || /^BINANCE:/.test(it.s || '')) ? FL.f[baseOf(it).toUpperCase()] || null : null;
+const flagDay = t => new Date(t).toLocaleDateString('en-US', {month:'short', day:'numeric', timeZone:'UTC'});
+const flagTxt = f => f.kind === 'out' ? (f.on && f.on + 864e5 > Date.now() ? 'Binance removes it on ' + flagDay(f.on) : 'Binance removed it' + (f.on ? ' on ' + flagDay(f.on) : '')) : f.kind === 'watch' ? 'Binance may remove it' : f.kind === 'perpOut' ? (f.on > Date.now() ? 'Binance ends its perpetual' : 'Binance ended its perpetual') + (f.on ? ' on ' + flagDay(f.on) : '') : 'New on Binance';
+const flagMark = it => { const f = flagOf(it); return f && f.kind !== 'in' ? h('i', {class:'fm ' + f.kind, title:flagTxt(f), role:'img', 'aria-label':flagTxt(f), svg:'<svg viewBox="0 0 12 12"><path d="M6 1l5.2 9.6H.8z"/></svg>'}) : null; };
+function flagBox(it){ const f = flagOf(it); if (!f || f.kind === 'perpOut' && !(f.on > Date.now() - 6048e5)) return null; const p = FL_PAST[f.kind];
+  return h('div', {class:'fb ' + f.kind}, h('b', {text:flagTxt(f) + (f.t && f.kind !== 'in' ? ', told ' + ago(f.t) + ' ago' : '')}),
+    f.kind === 'watch' ? h('span', {text:'It has Binance’s Monitoring tag, for coins under review.'}) : f.kind === 'in' ? h('span', {text:'Coins that were already trading fell 30% in the month after the notice, middle of 70 cases.'}) : f.kind === 'perpOut' ? h('span', {text:'Open positions are closed by Binance on that day. The coin itself stays on spot.'}) : null,
+    p ? h('span', {text:'How much the price usually fell:'}) : null,
+    p ? h('div', {class:'fp num', title:'Middle case of ' + p[0] + ' in the last two years, counted from the minute of the notice'}, ...[['1 hour', p[1]], ['1 day', p[2]], ['7 days', p[3]]].map(x => h('span', null, h('small', {text:x[0]}), h('b', {text:MINUS + -x[1] + '%'})))) : null,
+    p ? h('small', {text:'Middle case of ' + p[0] + ', counted from the notice.' + (f.t ? '' : ' This coin got the tag before the notices we can read.')}) : null,
+    f.u ? h('a', {href:f.u, target:'_blank', rel:'noopener', text:'Read the notice'}) : null); }
+async function loadFlags(){ if (Date.now() - FL.t < 17e4) return; return FL.run ||= (async () => {
+  const due = !(Date.now() - (FL.gt || 0) < 9e5);
+  const [n, g, q] = await Promise.allSettled([binNotices(), !due ? null : getJSON('https://www.binance.com/bapi/asset/v2/public/asset-service/product/get-products?includeEtf=true', 1), !due ? null : getJSON('https://fapi.binance.com/fapi/v1/exchangeInfo', 1)]);
+  if (q.status === 'fulfilled' && q.value && Array.isArray(q.value.symbols) && q.value.symbols.length > 100) { FL.perp = {}; FL.pt = Date.now(); const live = new Set(q.value.symbols.filter(x => x.contractType === 'PERPETUAL' && x.status === 'TRADING' && x.deliveryDate > 4e12).map(x => x.baseAsset)); for (const x of q.value.symbols) if (x.contractType === 'PERPETUAL' && x.deliveryDate < 4e12 && x.deliveryDate > Date.now() - 6048e5 && !live.has(x.baseAsset)) FL.perp[String(x.baseAsset).replace(/^1000+(?=[A-Z])/, '')] = x.deliveryDate; }
+  if (Date.now() - (FL.pt || 0) > 216e5) FL.perp = null; if (FL.gt && Date.now() - FL.gt > 216e5) FL.tag = null;   // six hours old is too old to call it standing
+  if (g.status === 'fulfilled' && g.value && Array.isArray(g.value.data) && g.value.data.length > 300) { FL.tag = [...new Set(g.value.data.filter(x => (x.tags || []).includes(NFLAG.MON)).map(x => x.b))]; FL.gt = Date.now(); try { localStorage.setItem('charts.fl', JSON.stringify({t:Date.now(), tag:FL.tag})); } catch {} }
+  FL.bad = n.status !== 'fulfilled' || bnBad || !FL.tag || Date.now() - (FL.gt || 0) > 36e5; FL.t = FL.bad ? Date.now() - 11e4 : Date.now(); const was = JSON.stringify(FL.f); { const a = [n.status === 'fulfilled' ? n.value : bnN || [], FL.tag, Date.now(), FL.perp]; FL.f = NFLAG.flags(...a); FL.all = NFLAG.list(...a); }
+  if (JSON.stringify(FL.f) !== was) { renderWatch(); renderDet(); } tellFlags(); if (sideNow === 'a') renderAlerts();
+})().catch(e => console.warn("notices", e.message)).finally(() => { FL.run = null; }); }
+// one alert for each new warning about a coin on your list. Notices older than two days are only marked, not announced
+function tellFlags(){ let seen = {}; try { seen = JSON.parse(localStorage.getItem('charts.fs')) || {}; } catch {} let ch = false;
+  if (!FL.on) return;   // what comes in while alerts are off is told when they go back on, if it is still fresh
+  for (const it of M().watch) for (const f of flagOf(it) ? FL.all.filter(x => x.s === baseOf(it).toUpperCase()) : []) { if (f.kind === 'in' || !(f.t ? Date.now() - f.t < 1728e5 : f.kind === 'perpOut' && f.on > Date.now())) continue; const k = f.s + '|' + f.kind + '|' + (f.kind === 'perpOut' ? f.on : f.t); if (seen[k]) continue; seen[k] = Date.now(); ch = true;
+    const msg = baseOf(it) + ': ' + flagTxt(f) + (f.kind === 'watch' ? ' (Monitoring tag)' : ''); toast(msg, 9000); beep(); try { if (window.Notification && Notification.permission === 'granted') new Notification(msg, {icon:'icon-192.png', tag:k}); } catch {} }
+  if (ch) try { for (const k in seen) if (Date.now() - seen[k] > 120 * 864e5) delete seen[k]; localStorage.setItem('charts.fs', JSON.stringify(seen)); } catch {} }
+// the list under the price alerts
+function flagList(){ const W = {out:'leaves Binance', watch:'may be removed', perpOut:'perpetual ends', in:'new on Binance'}, box = h('div', {class:'fl'}), mine = new Set(M().watch.filter(x => flagOf(x)).map(x => baseOf(x).toUpperCase()));
+  box.append(h('div', {class:'nw-d', text:'Binance warnings'}), h('button', {class:'vt lk', role:'switch', 'aria-checked':String(FL.on), onclick:() => { FL.on = !FL.on; try { localStorage.setItem('charts.fa', FL.on ? '1' : '0'); } catch {} if (FL.on) { askNotify(); tellFlags(); } renderAlerts(); }}, h('span', {text:'Alert me about coins on my list'}), h('b', {class:FL.on ? 'up' : '', text:FL.on ? 'On' : 'Off'})));
+  const R = (bnN || []).map(n => ({n, p:NFLAG.notice(n.h)})).filter(x => x.p && x.p.kind !== 'perpOut').sort((a, b) => b.n.t - a.n.t).slice(0, 12);
+  const has = b => { const it = M().watch.find(x => x.k === 'tv' && !proxyOf(x) && baseOf(x).toUpperCase() === b); return it || {k:'tv', s:'BINANCE:' + b + 'USDT', n:b + 'USDT', x:'Binance'}; };
+  const my = M().watch.filter(x => { const f = flagOf(x); return f && f.kind !== 'in'; }); if (my.length) { box.append(h('div', {class:'nw-d', text:'On your list'})); for (const it of my) { const f = flagOf(it); box.append(h('button', {class:'vt lk', onclick:() => select(it)}, flagMark(it), h('span', {text:baseOf(it)}), h('b', {text:flagTxt(f)}))); } }
+  box.append(h('div', {class:'nw-d', text:'Latest notices'})); for (const {n, p} of R) box.append(h('div', {class:'fn'}, h('div', null, h('b', {class:p.kind === 'in' ? 'up' : p.kind === 'out' ? 'down' : 'mid', text:W[p.kind]}), h('small', {text:ago(n.t) + ' ago' + (p.on ? ', ' + (p.kind === 'out' ? 'on ' : 'from ') + flagDay(p.on) : '')}), h('a', {href:n.u, target:'_blank', rel:'noopener', text:'Notice'})), h('div', {class:'fc'}, ...p.syms.map(b => h('button', {class:mine.has(b) ? 'mine' : '', text:b, title:'Open ' + b, onclick:() => select(has(b))})))));
+  if (!R.length) box.append(h('div', {class:'empty', role:'status', text:FL.bad ? 'Binance’s notices did not load. Trying again every few minutes.' : 'Reading Binance’s notices'}));
+  box.append(h('p', {class:'nw-n', text:'Read from Binance every 3 minutes while this page is open. With the page closed there is no alert.'})); return box; }
+
 // ---------- token score: chart, news and group, each check is one vote (score.js) ----------
 const SCR = (() => { try { return JSON.parse(localStorage.getItem('charts.sc')) || {}; } catch { return {}; } })(), scRun = {}, scBad = {}, NB = {}, SV = {all:false, was:''}; try { Object.assign(NB, JSON.parse(localStorage.getItem('charts.nb')) || {}); for (const k in NB) if (!(Date.now() - NB[k].t < 72e5)) delete NB[k]; } catch {}
 const scWord = (it, n) => INV[proxyOf(it)] ? (n >= 20 ? 'Rising' : n <= -20 ? 'Falling' : 'Mixed') : SC.word(n);
-const scOld = id => !(SCR[id] && Date.now() - SCR[id].t < 36e5 && !(Date.now() > SCR[id].nx)), scFresh = id => { const s = SCR[id]; return s && Date.now() - s.t < 432e5 ? s : null; }, keepSc = () => { try { const keep = new Set(M().watch.map(idOf).concat(idOf(curItem()))); for (const k of Object.keys(SCR)) if (!keep.has(k)) delete SCR[k]; localStorage.setItem('charts.sc', JSON.stringify(SCR)); } catch {} };
+const scOld = id => !(SCR[id] && ('tr' in SCR[id] || SCR[id].few) && Date.now() - SCR[id].t < 36e5 && !(Date.now() > SCR[id].nx)), scFresh = id => { const s = SCR[id]; return s && Date.now() - s.t < 432e5 ? s : null; }, keepSc = () => { try { const keep = new Set(M().watch.map(idOf).concat(idOf(curItem()))); for (const k of Object.keys(SCR)) if (!keep.has(k)) delete SCR[k]; localStorage.setItem('charts.sc', JSON.stringify(SCR)); } catch {} };
 const scBenchMemo = {}; async function scBench(it){ const b = benchOf(it); if (!b) return null; const k = idOf(b), m = scBenchMemo[k]; if (!m || Date.now() - m.t > 18e5 || Math.floor(m.t / 864e5) !== Math.floor(Date.now() / 864e5)) scBenchMemo[k] = {t:Date.now(), p:SRC[srcOf(b)](b, '1D').then(r => new Map(r.rows.map(x => [x.timestamp, x.close])))}; try { const M0 = await scBenchMemo[k].p; return t => M0.get(t); } catch { delete scBenchMemo[k]; return null; } }
 // {L: daily candles, t: when they were read}. A copy from before the last close is not used again
 async function dayRows(it){ const r = READ[idOf(it)], t = Date.now(), shutAt = r && r.L.length ? barEnd(r.L[r.L.length - 1].timestamp, '1D') : 0; if (r && t - r.t < 6e5 && !(shutAt > r.t && shutAt <= t)) return {L:r.L, t:r.t}; const L = await dayFetch(it); return {L, t}; }
@@ -4439,7 +4496,7 @@ function loadScore(it, force){ const id = idOf(it); if (srcOf(it) === 'tv' || !f
   const [{L:L0, t:readAt}, at] = await Promise.all([dayRows(it), scBench(it)]), vol = !noVol(it) && !(proxyOf(it) && !isStock(it)), L = vol ? L0 : L0.map(d => ({...d, volume:0})); if (L.length < 25) { SCR[id] = {t:Date.now(), v:[], few:1}; return; }
   const P = SC.prep(L, at), n = L.length - 1, shut = barEnd(L[n].timestamp, '1D') <= readAt ? n : n - 1, today = vol && shut < n && P.rv[n] >= 2 ? {x:P.rv[n], up:L[n].close >= L[n].open, now:1} : null, y = vol ? SC.volJump(P, shut) : null;
   // closed days only: a day that is still running can flip a check and flip it back
-  SCR[id] = {t:Date.now(), nx:shut < n ? barEnd(L[n].timestamp, '1D') + 3e4 : undefined, v:SC.votes(P, shut), b:SC.bottom(P, shut), u:SC.turn(P, shut), j:today || y, rv:vol ? P.rv[shut] : null, st:isStock(it) ? 1 : 0, yr:P.hy[shut] == null ? 0 : 1};
+  SCR[id] = {t:Date.now(), nx:shut < n ? barEnd(L[n].timestamp, '1D') + 3e4 : undefined, v:SC.votes(P, shut), b:SC.bottom(P, shut), u:SC.turn(P, shut), j:today || y, rv:vol ? P.rv[shut] : null, st:isStock(it) ? 1 : 0, yr:P.hy[shut] == null ? 0 : 1, tr:proxyOf(it) && !isStock(it) ? null : NFLAG.now(L.slice(0, shut + 1).map(d => d.close))};
 })().then(() => { delete scBad[id]; paintScore(id); }, () => { scBad[id] = Date.now(); }).finally(() => { delete scRun[id]; }); }
 let scBusy = false;
 async function loadScores(){ if (scBusy) return; scBusy = true; try { const ok = it => srcOf(it) !== 'tv' && scOld(idOf(it)) && !(Date.now() - scBad[idOf(it)] < 6e5), todo = M().watch.filter(ok), fast = todo.filter(it => it.k !== 'dex' && srcOf(it) !== 'proxy'), px = todo.filter(it => it.k !== 'dex' && srcOf(it) === 'proxy'), dex = todo.filter(it => it.k === 'dex');
@@ -4456,7 +4513,7 @@ async function loadMood(){ if (FNG && Date.now() - FNG.t < 18e5) return; const d
 const moodWord = v => v < 25 ? 'Extreme fear' : v < 45 ? 'Fear' : v <= 55 ? 'Neutral' : v <= 75 ? 'Greed' : 'Extreme greed';
 
 // ---- bullish and bearish headlines
-const toneOf = (x, name) => x.pin ? {v:x.tag === 'Delisting' ? -1 : /will list/i.test(x.h) ? 1 : 0, price:false} : SC.headline(x.h, name || (x.n || [])[0]);
+const toneOf = (x, name) => x.pin ? {v:x.tag === 'Delisting' || x.tag === 'Monitoring' ? -1 : /will list/i.test(x.h) ? 1 : 0, price:false} : SC.headline(x.h, name || (x.n || [])[0]);
 const newsParts = names => { if (names.length <= 5) return [names]; const big = ['Bitcoin', 'Ethereum', 'XRP', 'Solana', 'BNB'], rest = names.filter(n => !big.includes(n)).sort(), p = [names.filter(n => big.includes(n))].filter(x => x.length); for (let i = 0; i < rest.length; i += 5) p.push(rest.slice(i, i + 5)); return p; };
 const newsMine = () => M().watch.filter(x => srcOf(x) !== 'proxy' && srcOf(x) !== 'tv' && x.k === 'tv');
 let nbT = 0, nbRun = null, nbSave = 0;
@@ -4491,17 +4548,27 @@ function sigRows(it, s){ const st = s.st ? ' Tested on coins, not stocks.' : '',
 function gauge(id, n){ const m = h('i', {class:'gm'}), box = h('div', {class:'gg'}, h('div', {class:'gt'}, h('span'), h('span'), h('span'), h('span'), h('span')), m), was = SV.pos == null ? 0 : SV.pos; m.style.left = (was + 100) / 2 + '%'; SV.pos = n; box.go = () => { if (REDUCED.matches) { m.style.left = (n + 100) / 2 + '%'; return; } m.style.left = (n + 100) / 2 + '%'; const W = box.clientWidth, d = (was - n) / 200 * W; if (d) m.animate([{transform:`translateX(calc(-50% + ${d}px))`}, {transform:'translateX(-50%)'}], {duration:460, easing:'cubic-bezier(.77,0,.175,1)'}); }; return box; }
 function toneBar(good, bad){ const n = good + bad; return h('div', {class:'tb2', role:'img', 'aria-label':good + ' bullish, ' + bad + ' bearish'}, n ? h('i', {class:'up', style:`flex:${good || .0001}`}) : null, n ? h('i', {class:'down', style:`flex:${bad || .0001}`}) : null); }
 function moodRow(){ if (!FNG) return null; const d = FNG.was == null ? 0 : FNG.v - FNG.was; return h('div', {class:'md', title:'Fear and Greed index from alternative.me, 0 is panic and 100 is euphoria'}, h('div', {class:'md-h'}, h('span', {text:'Market mood'}), h('b', {text:moodWord(FNG.v) + ', ' + FNG.v}), h('small', {text:d ? (d > 0 ? 'up ' : 'down ') + Math.abs(d) + ' in a week' : 'same as last week'})), h('div', {class:'md-b'}, h('i', {style:`left:${FNG.v}%`}))); }
+const trWord = t => t.n === 0 ? 'Out' : t.n === t.of ? 'In, all ' + t.of : 'In, ' + t.n + ' of ' + t.of;
+function trendBox(it, t, stock){ const px = (prices[idOf(it)] || {}).p, row = (k, v, tip) => h('div', {class:'vt', title:tip}, h('span', {text:k}), h('b', {class:'num', text:v})), at = v => fmtNum(v) + (px > 0 ? ' (' + pctShort((v / px - 1) * 100) + ')' : ''), c = t.n === 0 ? 'down' : t.n * 2 >= t.of ? 'up' : 'mid';
+  return h('div', {class:'tr'}, h('div', {class:'tr-h'}, h('b', {class:c, text:trWord(t)}), h('small', {text:t.was == null ? '' : (t.n > t.was ? 'up from ' : 'down from ') + t.was + (t.ago ? ', ' + dago(t.ago) : ' at the last close')})),
+    h('div', {class:'tr-p', role:'img', 'aria-label':t.n + ' of ' + t.of + ' in'}, ...NFLAG.LB.slice(0, t.of).map((n, i) => h('i', {class:t.on[i] ? 'on ' + c : '', title:n + ' days: ' + (t.on[i] ? 'in' : 'out')}, h('small', {text:n + 'd'})))),
+    t.add != null ? row('Next one goes in above', at(t.add), 'A daily close above this price') : null, t.cut != null ? row('First one goes out below', at(t.cut), 'A daily close below this price') : null, t.out != null && t.out !== t.cut ? row('All out below', at(t.out), 'A daily close below this price') : null,
+    row('Price swings', (t.swing > .8 ? 'wild, ' : t.swing > .4 ? 'normal, ' : 'calm, ') + Math.round(t.swing * 100) + '% a year', 'From the last 30 days'),
+    h('details', null, h('summary', {text:'How it works and what it did'}), h('p', {text:'Six checks on daily closes. Each one goes in when price closes above every close of its last 10, 20, 30, 60, 90 or 150 days, and out when it closes under the middle of that range. The more are in, the bigger the position.'}),
+      h('div', {class:'tr-t num'}, ...['Since 2023, with fees', 'A year', 'Worst drop', 'Bitcoin, this rule', '+21%', MINUS + '21%', 'Bitcoin, just holding', '+30%', MINUS + '65%', '73 coins, this rule', '+20%', MINUS + '34%', '73 coins, just holding', '+1%', MINUS + '81%'].map((x, i) => h(i < 3 ? 'small' : 'span', {text:x}))),
+      h('p', {text:'Before 2023 it made less than holding on the 73 coins (12% against 19% a year), with a worst drop of 32% against 81%. It mostly avoids big falls and misses part of the rises. The coins tested are ones that survived, so real results are likely worse.'}), h('p', {text:'Buying less of a coin when its price swings a lot made it calmer: 12% a year with a worst drop of 13% on the 73 coins. By that measure this one gets ' + (t.size > .97 ? 'the full size now.' : Math.round(t.size * 100) + '% of the full size now.') + (stock ? ' It was tested on coins, not on stocks.' : '')}))); }
 function renderScore(){ const box = $('#sc'); if (box.hidden) return; const it = curItem(), id = idOf(it), top = box.scrollTop, fk = box.contains(document.activeElement) && document.activeElement.dataset.f, fresh = SV.was !== (SV.all ? 'all' : id), old = fresh ? null : new Map([...box.querySelectorAll('[data-q]')].map(e => [e.dataset.q, e.getBoundingClientRect().top]));
   box.textContent = ''; box.classList.toggle('go', fresh); const seg = (on, t, fn, f) => h('button', {class:on ? 'on' : '', text:t, 'aria-pressed':String(on), 'data-f':f, onclick:fn});
   box.append(h('div', {class:'nw-h'}, seg(!SV.all, it.k === 'dex' ? it.n.split('/')[0] : baseOf(it), () => { SV.all = false; renderScore(); scoreAll(); }, 'one'), seg(SV.all, 'My coins', () => { SV.all = true; renderScore(); scoreAll(); }, 'all')));
   if (SV.all) scanView(box); else oneView(box, it, id, fresh); SV.was = SV.all ? 'all' : scoreOf(it) ? id : SV.was;
   box.scrollTop = fresh ? 0 : top; if (fk) { const b = box.querySelector(`[data-f="${CSS.escape(fk)}"]`); if (b) b.focus({preventScroll:true}); }
   if (old && !REDUCED.matches) for (const e of box.querySelectorAll('[data-q]')) { const y = old.get(e.dataset.q) - e.getBoundingClientRect().top; if (y && Math.abs(y) < 1500) e.animate([{transform:`translateY(${y}px)`}, {transform:'none'}], {duration:220, easing:'cubic-bezier(.77,0,.175,1)'}); } }
-function oneView(box, it, id, fresh){ const r = scoreOf(it);
+function oneView(box, it, id, fresh){ if (isPhone()) { const fb = flagBox(it); if (fb) { fb.style.margin = '12px 16px 0'; box.append(fb); } } const r = scoreOf(it);
   if (!r) { if (srcOf(it) === 'tv') box.append(h('div', {class:'empty', text:'This market is shown by TradingView, so its candles cannot be read for a score.'})); else if (SCR[id] && SCR[id].few) box.append(h('div', {class:'empty', text:'Too new for a score: it needs at least 25 daily candles.'})); else if (scBad[id] && !scRun[id]) box.append(h('div', {class:'empty', role:'status'}, 'The candles did not load. ', h('button', {class:'btn', text:'Try again', onclick:() => { delete scBad[id]; loadScore(it, true).then(scSoon); renderScore(); }}))); else for (let i = 0; i < 6; i++) box.append(h('div', {class:'nw-sk'}, h('i'), h('i'))); return; }
   const num = h('b', {class:'num ' + scCls(r.n)}), g = gauge(id, r.n), up = r.v.filter(x => x.v > 0).length, dn = r.v.filter(x => x.v < 0).length, last = SV.num;
   box.append(h('div', {class:'sh'}, h('div', {class:'sh-t'}, num, h('span', {class:scCls(r.n), text:scWord(it, r.n)}), h('small', {text:up + ' bullish, ' + dn + ' bearish of ' + r.v.length + ' checks'})), g, h('div', {class:'gx'}, h('span', {text:'Bearish'}), h('span', {text:'Bullish'})))); countTo(num, last, r.n); SV.num = r.n; g.go();
   const sec = t => box.append(h('div', {class:'nw-d', text:t}));
+  if (r.s.tr) { sec('In or out'); box.append(trendBox(it, r.s.tr, r.s.st)); }
   sec('Signals'); sigRows(it, r.s).forEach((e, i) => { e.style.setProperty('--i', i); box.append(e); });
   sec('Chart'); r.s.v.forEach((x, i) => box.append(h('div', {class:'vt', style:`--i:${i + 3}`}, vMark(x.v), h('span', {text:x.k === 'btc' && r.s.st ? 'Against QQQ, 30 days' : VOTE[x.k][0]}), h('b', {class:'num', text:VOTE[x.k][1](x.x)}))));
   if (!proxyOf(it) || r.nb) { sec('News'); const n = r.nb; box.append(h('button', {class:'vt lk', 'data-f':'news', onclick:() => { NW.all = false; sideTab('news'); }}, vMark(n && n.v || 0), h('span', {text:!n ? 'Reading the headlines' : n.good + n.bad ? n.good + ' bullish, ' + n.bad + ' bearish this week' : 'No clear news this week'}), n && n.good + n.bad ? toneBar(n.good, n.bad) : h('b', {text:n ? 'Open' : ''}))); }
@@ -4513,7 +4580,7 @@ function scanView(box){ const mr = moodRow(); if (mr) box.append(mr);
     show.forEach((x, i) => box.append(h('div', {class:'gr', 'data-q':'g:' + x.g, title:x.up + ' of ' + x.c.length + ' coins up. Middle coin: ' + pc1(x.m)}, h('span', {class:'gn', text:x.g}), h('span', {class:'gi'}, ...x.c.slice(0, 3).map(b => { const c = {k:'tv', s:'BINANCE:' + b + 'USDT', n:b + 'USDT', x:'Binance'}; return h('button', {title:b + ' ' + pc1(GR.ch[b]), 'aria-label':'Open ' + b, onclick:() => select(c)}, iconEl(c)); })), h('span', {class:'gb'}, h('i', {class:x.m >= 0 ? 'up' : 'down', style:`--i:${i};width:${Math.max(2, Math.abs(x.m) / max * 100).toFixed(1)}%`})), h('b', {class:'num ' + (x.m >= 0 ? 'up' : 'down'), text:pc1(x.m)}))));
     box.append(h('button', {class:'gmore', 'data-f':'more', text:SV.more ? 'Show fewer groups' : 'All ' + GR.list.length + ' groups', onclick:() => { SV.more = !SV.more; renderScore(); }})); }
   const all = M().watch.filter(it => srcOf(it) !== 'tv').map(it => ({it, r:scoreOf(it), s:signalsOf(it)})), ok = all.filter(x => x.r).sort((a, b) => b.r.n - a.r.n || a.it.n.localeCompare(b.it.n)), wait = all.filter(x => !x.r && !SCR[idOf(x.it)] && !scBad[idOf(x.it)]).length;
-  const row = x => { const id = idOf(x.it), w = Math.abs(x.r.n) / 2; return h('div', {class:'cr' + (id === idOf(curItem()) ? ' on' : ''), role:'button', tabindex:'0', 'data-q':id, 'data-f':id, onclick:() => { SV.all = false; select(x.it); }, onkeydown:byKey(() => { SV.all = false; select(x.it); })}, iconEl(x.it), h('div', {class:'cn'}, h('b', {text:MACRO_IC[x.it.n] ? x.it.n : x.it.k === 'dex' ? x.it.n.split('/')[0] : baseOf(x.it)}), x.s.length ? h('div', {class:'ct'}, ...x.s.map(q => h('em', {class:q[1], text:q[0]}))) : null), h('span', {class:'cb2'}, h('i', {class:scCls(x.r.n), style:`${x.r.n >= 0 ? 'left:50%' : 'right:50%'};width:${w}%;transform-origin:${x.r.n >= 0 ? 'left' : 'right'}`})), h('b', {class:'num ' + scCls(x.r.n), text:scNum(x.r.n)})); };
+  const row = x => { const id = idOf(x.it), w = Math.abs(x.r.n) / 2; return h('div', {class:'cr' + (id === idOf(curItem()) ? ' on' : ''), role:'button', tabindex:'0', 'data-q':id, 'data-f':id, onclick:() => { SV.all = false; select(x.it); }, onkeydown:byKey(() => { SV.all = false; select(x.it); })}, iconEl(x.it), h('div', {class:'cn'}, h('b', {text:MACRO_IC[x.it.n] ? x.it.n : x.it.k === 'dex' ? x.it.n.split('/')[0] : baseOf(x.it)}), h('div', {class:'ct'}, (t => t ? h('em', {class:t.n === 0 ? 'down' : t.n * 2 >= t.of ? 'up' : 'mid', text:trWord(t)}) : null)((scFresh(id) || {}).tr), ...x.s.map(q => h('em', {class:q[1], text:q[0]})))), h('span', {class:'cb2'}, h('i', {class:scCls(x.r.n), style:`${x.r.n >= 0 ? 'left:50%' : 'right:50%'};width:${w}%;transform-origin:${x.r.n >= 0 ? 'left' : 'right'}`})), h('b', {class:'num ' + scCls(x.r.n), text:scNum(x.r.n)})); };
   const big = x => x.s.some(q => q[2] > 1), hot = ok.filter(big).sort((a, b) => Math.max(...b.s.map(q => q[2])) - Math.max(...a.s.map(q => q[2])) || b.r.n - a.r.n), rest = ok.filter(x => !big(x));
   if (hot.length) { box.append(h('div', {class:'nw-d', text:'Something changed'})); hot.forEach(x => box.append(row(x))); }
   if (rest.length) { box.append(h('div', {class:'nw-d', text:hot.length ? 'The rest, by score' : 'By score'})); rest.forEach(x => box.append(row(x))); }
@@ -4702,7 +4769,7 @@ function renderInd(){
       box.append(row);
     }
   }
-  const G = [['Readings', 'DRAWDOWN RELSTR PERPVOL FUNDING NETBUY RVOL VOLRANK PREVLVL'], ['Trend', 'MA EMA SMA BBI SUPERTREND ICHIMOKU SAR DMI DMA'], ['Speed', 'RSI MACD STOCH STOCHRSI KDJ CCI WR MTM ROC AO TRIX BIAS PSY'], ['Volume', 'VOL VWAP OBV MFI PVT VR EMV'], ['Range and mood', 'BOLL ATR CR BRAR']], rows = [];
+  const G = [['Readings', 'INOUT DRAWDOWN RELSTR PERPVOL FUNDING NETBUY RVOL VOLRANK PREVLVL'], ['Trend', 'MA EMA SMA BBI SUPERTREND ICHIMOKU SAR DMI DMA'], ['Speed', 'RSI MACD STOCH STOCHRSI KDJ CCI WR MTM ROC AO TRIX BIAS PSY'], ['Volume', 'VOL VWAP OBV MFI PVT VR EMV'], ['Range and mood', 'BOLL ATR CR BRAR']], rows = [];
   for (const [g, list] of G) { let first = true; for (const name of list.split(' ')) { const desc = LIB[name].desc, nm = SHORT[name] || name;
     if (q && !(name.toLowerCase().includes(q) || desc.toLowerCase().includes(q) || nm.toLowerCase().includes(q))) continue;
     if (first) { box.append(h('div', {class:'sec', text:g})); first = false; }
@@ -4910,6 +4977,7 @@ async function openLinked(q){
   if (mine === pickSeq) openSearch(base);
 }
 
+setTimeout(loadFlags, 2500); setInterval(loadFlags, 18e4);
 setInterval(() => { if (!document.hidden) { loadSparks(); if (sideNow === 'news') loadNews(); scoreAll(); } }, 6e5);
 requestAnimationFrame(sideInk); new ResizeObserver(sideInk).observe($('.wtabs')); if (document.fonts) document.fonts.ready.then(sideInk);
 setInterval(() => { if (!document.hidden && srcOf(curItem()) !== 'tv' && readOld(curItem())) loadPerf(curItem()); }, 6e4);
