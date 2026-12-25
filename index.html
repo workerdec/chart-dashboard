@@ -2365,7 +2365,7 @@ function putDrawings(id){
   restoring = false;
 }
 // ---------- auto draw: finds the levels, trendlines, structure and patterns the chart respects ----------
-// Every candidate line is tested against past bars (how often price touched it and held vs broke it),
+// Every level is compared with past bars (how often price touched it and held vs broke it),
 // and only the lines with the best record are drawn.
 const AUTO = {sup:'#27ad75', res:'#f0616d', trend:'#5b8cff', fib:'#b39dff', pat:'#e6b259', buy:'#19c39a', acc:'#36b9cc', dca:'#a5d65a', tp:'#ff9f43'};
 // drawing shapes used by auto draw (they also work as normal drawings after "Keep lines")
@@ -2510,7 +2510,9 @@ function labelLayer(W, H, yAxis, lead){
     else if (d.name === 'autoShade') words.push({d, t:/^Accumulating/.test(l) ? 'Moving sideways' : /^Accumulation/.test(l) ? 'Was sideways' : l, v:d.points[0], b:d.points[1], up:true, c, p:1, left:1});
     else if (d.name === 'autoLine' && (e.seg || l === 'Neckline')) words.push({d, t:l === 'BOS' ? (e.dirUp ? 'Broke higher' : 'Broke lower') : l === 'CHoCH' ? (e.dirUp ? 'Trend flipped up' : 'Trend flipped down') : l, v:d.points[0], b:d.points[1], seg:1, up:!!e.dirUp, c, p:l === 'Neckline' ? 2 : 0}); }
   words.sort((a, b) => a.p - b.p || b.v.timestamp - a.v.timestamp); let marks = 0;
-  for (const w of words) { if (w.p === 3 && ++marks > (sm ? 2 : 4)) continue; const A = chart.convertToPixel([w.v], {paneId:'candle_pane'})[0], B = w.b ? chart.convertToPixel([w.b], {paneId:'candle_pane'})[0] : A, s = {size:11, weight:600, paddingLeft:4, paddingRight:4, paddingTop:2, paddingBottom:2}, tw = txtW(w.t, s), hh = 16;
+  for (const w of words) { if (w.p === 3 && ++marks > (sm ? 2 : 4)) continue; let A = chart.convertToPixel([w.v], {paneId:'candle_pane'})[0], B = w.b ? chart.convertToPixel([w.b], {paneId:'candle_pane'})[0] : A;
+    if (w.left && B.x > A.x && (A.x < 0 || A.y < 24)) for (let x = Math.max(0, A.x); x < B.x; x += 8) { const q = A.y + (B.y - A.y) * (x - A.x) / (B.x - A.x); if (q > 40 && q < H - 40 && (x > lg.w || q - 28 > lg.h)) { A = {x, y:q}; break; } }   // a shape that starts outside the view gets its name where it comes into view
+    const s = {size:11, weight:600, paddingLeft:4, paddingRight:4, paddingTop:2, paddingBottom:2}, tw = txtW(w.t, s), hh = 16;
     const a0 = Math.max(4, Math.min(A.x, B.x)), a1 = Math.min(ln.end - 4, Math.max(A.x, B.x)); if (a1 < a0) continue; const cx = w.left ? a0 + tw / 2 : w.seg ? (a0 + a1) / 2 : A.x; if (cx < 0 || cx > ln.end) continue; const X = Math.max(4, Math.min(ln.end - tw - 4, cx - tw / 2)); let best = null;
     for (const up of [w.up, !w.up]) { const [t, m] = span(X - 2, X + tw + 2), base = up ? Math.min(A.y, w.b ? B.y : A.y, t) - 5 - hh : Math.max(A.y, w.b ? B.y : A.y, m) + 5; for (let k = 0; k < 14; k++) { const Y = base + (up ? -k : k) * 5; if (Y < 4 || Y + hh > H - 24) break; if ([...put, ...wall].some(o => X < o.x1 + 4 && X + tw > o.x0 - 4 && Y < o.y1 + 2 && Y + hh > o.y0 - 2)) continue; const dist = Math.abs(Y + hh / 2 - A.y); if (!best || dist < best.dist - 14) best = {Y, dist, up}; break; } if (!w.seg) break; }
     if (!best || best.dist > (w.p === 3 ? 60 : 110)) continue; const mid = X + tw / 2;
@@ -2529,16 +2531,15 @@ const atrNow = b => { const a = CM.atr(b.slice(-400), 14), v = a[a.length - 1]; 
 // typical candle range of the last 56 candles: steadier than ATR, used as the distance unit when levels and lines are searched
 function autoAtr(b, n = 14){ let s = 0, c = 0; for (let i = Math.max(1, b.length - n * 4); i < b.length; i++) { s += Math.max(b[i].high - b[i].low, Math.abs(b[i].high - b[i-1].close), Math.abs(b[i].low - b[i-1].close)); c++; } return c ? s / c : 0; }
 function autoPivots(b, k){
-  const hi = [], lo = [];
+  const hi = [], lo = [];   // known only k candles after they happen
   for (let i = k; i < b.length - k; i++) {
     let isH = true, isL = true;
     for (let j = i - k; j <= i + k && (isH || isL); j++) { if (j === i) continue; if (b[j].high > b[i].high || (j < i && b[j].high === b[i].high)) isH = false; if (b[j].low < b[i].low || (j < i && b[j].low === b[i].low)) isL = false; }
     if (isH) hi.push({i, v:b[i].high}); if (isL) lo.push({i, v:b[i].low});
   }
-  return {hi, lo};
+  return {hi, lo, k};
 }
 // horizontal levels: cluster pivots by price, then backtest each level bar by bar
-const strWord = s => s >= 70 ? 'strong' : s >= 45 ? 'ok' : 'weak';
 // prices on chart labels: whole numbers from 1,000 up (82,232 instead of 82,232.57)
 const fmtLbl = v => Math.abs(v) >= 1e9 ? bigNum(v) : Math.abs(v) >= 1000 ? Math.round(v).toLocaleString('en-US') : fmtNum(v);
 // % away on labels: one decimal, none from 10% up
@@ -2554,12 +2555,18 @@ function levelTests(b, v, half, from){
 const testTxt = l => l.held + l.broke ? 'held ' + l.held + ' of ' + (l.held + l.broke) + ' test' + (l.held + l.broke === 1 ? '' : 's') : 'not tested since';
 function autoLevels(b, piv, tol, last, atr){
   let vAvg = 0; for (const x of b) vAvg += x.volume || 0; vAvg /= b.length;
-  const pts = [...piv.hi.map(p => ({...p, t:'h'})), ...piv.lo.map(p => ({...p, t:'l'}))].sort((a, c) => a.v - c.v);
-  const cl = [];
-  for (const p of pts) { const c = cl[cl.length - 1]; if (c && p.v - c.v < tol) { c.ps.push(p); c.v = c.ps.reduce((s, x) => s + x.v, 0) / c.ps.length; } else cl.push({v:p.v, ps:[p]}); }
+  tol = Math.exp(Math.round(Math.log(tol) * 8) / 8);   // in steps of 12%, so a slightly wider candle does not move every level
+  let pts = [...piv.hi, ...piv.lo].sort((a, c) => a.v - c.v);
+  const lastP = Math.max(0, ...pts.map(p => p.i)), ref = b[lastP].close;   // levels are ranked from the last swing, not from every new candle
+  // the price band (tol wide) with the most separate swings first, then the next one among the swings that are left
+  const cl = [], sep = ps => { let c = 0, li = -99; for (const p of [...ps].sort((a, d) => a.i - d.i)) if (p.i - li >= 4) { c++; li = p.i; } return c; };
+  for (;;) { let top = null;
+    for (let i = 0; i < pts.length; i++) { const ps = []; for (let j = i; j < pts.length && pts[j].v - pts[i].v <= tol; j++) ps.push(pts[j]);
+      const c = sep(ps), w = ps[ps.length - 1].v - ps[0].v; if (c >= 2 && (!top || c > top.c || (c === top.c && w < top.w))) top = {c, w, ps}; }
+    if (!top) break;
+    cl.push({v:(top.ps[0].v + top.ps[top.ps.length - 1].v) / 2, ps:top.ps, c:top.c}); pts = pts.filter(p => !top.ps.includes(p)); }
   const out = [];
   for (const c of cl) {
-    if (c.ps.length < 2) continue;
     const first = Math.min(...c.ps.map(p => p.i));
     let vol = 0, vc = 0, lastT = first;
     for (let i = first + 1; i < b.length; i++) {
@@ -2567,21 +2574,21 @@ function autoLevels(b, piv, tol, last, atr){
       if (!touch) continue;
       vol += x.volume || 0; vc++; lastT = i;
     }
-    const {held, broke, rate} = levelTests(b, c.v, tol * 0.5, c.ps.map(p => p.i).sort((x, y) => x - y)[1] + 1);   // from the second swing on: before it there was no level
+    const {held, broke, rate} = levelTests(b, c.v, tol * 0.5, c.ps.map(p => p.i).sort((x, y) => x - y)[1] + (piv.k || 0) + 1);   // from the moment the second swing was known: before it there was no level
     const recent = Math.max(...c.ps.map(p => p.i)) / b.length;
-    const dist = Math.abs(c.v - last) / atr;
-    if (dist > 10 || dist < 0.25) continue;   // skip levels price is sitting on right now
+    const dist = Math.abs(c.v - last) / atr, far = Math.min(10, Math.abs(c.v - ref) / atr);
+    if (dist > 10) continue;
     const vs = c.ps.map(p => p.v);
     // strength 0-100: touches, how often it held, volume traded there, how recent
-    const str = Math.round(Math.min(c.ps.length, 6) / 6 * 30 + rate * 30 + (vAvg && vc ? Math.min(vol / vc / vAvg, 2) / 2 * 20 : 10) + lastT / b.length * 20);
+    const str = Math.round(Math.min(c.c, 6) / 6 * 30 + rate * 30 + (vAvg && vc ? Math.min(vol / vc / vAvg, 2) / 2 * 20 : 10) + lastT / b.length * 20);
     // flipped: price was on the other side of it a few candles ago (resistance broken -> support, or the other way)
     const k0 = Math.max(0, b.length - 12), was = b[k0].close > c.v, now = last > c.v;
     let flip = null; if (was !== now) { let ago = 0; for (let i = b.length - 1; i > k0; i--) if ((b[i - 1].close > c.v) !== (b[i].close > c.v)) { ago = b.length - i; break; } flip = {up: now, ago}; }
-    out.push({v:c.v, lo:Math.max(Math.min(...vs), c.v - tol * 0.3), hi:Math.min(Math.max(...vs), c.v + tol * 0.3), first, touches:c.ps.length, held, broke, rate, str, flip,
-      score: c.ps.length * 2 + rate * 4 + recent * 2 - dist * 0.6 + (flip ? 3 : 0), kind: c.v >= last ? 'res' : 'sup'});
+    out.push({v:c.v, lo:Math.min(Math.min(...vs), c.v - tol * 0.15), hi:Math.max(Math.max(...vs), c.v + tol * 0.15), first, touches:c.c, on: dist < 0.25, held, broke, rate, str, flip,
+      score: c.c * 2 + rate * 4 + recent * 2 - far * 0.6 + (flip ? 3 : 0), kind: c.v >= last ? 'res' : 'sup'});
   }
-  const pick = kind => out.filter(l => l.kind === kind && l.rate >= 0.6).sort((a, c) => c.score - a.score).slice(0, 2);
-  return [...pick('res'), ...pick('sup')];
+  const top = f => out.filter(l => f(l) && l.rate >= 0.6).sort((a, c) => c.score - a.score), pick = kind => top(l => !l.on && l.kind === kind).slice(0, 2);
+  return [...pick('res'), ...pick('sup'), ...top(l => l.on).slice(0, 1)];   // the level price is standing on stays on the chart (on), plans do not use it
 }
 // average range around each candle, so an old swing is judged by the volatility of its own time
 function autoAtrAt(b, n = 14){ const out = new Array(b.length); let a = 0;
@@ -2589,10 +2596,11 @@ function autoAtrAt(b, n = 14){ const out = new Array(b.length); let a = 0;
 // trendlines: every pair of swings is tried. A line counts when separate swings stop at it and candles do not close through it.
 // lg = the chart uses a log axis, where a straight line is straight in log(price)
 function autoTrend(b, piv, side, lg){
-  const T = 0.35, C0 = 0.35, minT = 3, maxD = 4, gap = 4, from = 0.15;   // in average ranges / candles / share of the window
+  const T = 0.35, C0 = 0.2, minT = 3, maxD = 4, gap = 4, from = 0.15;   // in average ranges / candles / share of the window
   const n = b.length, lo = side === 'lo', f = lg ? Math.log : (x => x), g = lg ? Math.exp : (x => x), last = b[n - 1].close, A0 = autoAtrAt(b);
   const u = b.map((x, i) => A0[i] / (lg ? x.close : 1));   // one average range, in axis units
   const ps = piv.filter(p => p.i > n * from).map(p => ({i:p.i, v:p.v, y:f(p.v)})), cl = b.map(x => f(x.close)), wk = b.map(x => f(lo ? x.low : x.high));
+  const m = ps.length ? Math.min(n - 1, ps[ps.length - 1].i + 3) : n - 1;
   let best = null;
   for (let a = 0; a < ps.length; a++) for (let c = a + 1; c < ps.length; c++) {
     const A = ps[a], C = ps[c]; if (C.i - A.i < 8) continue;
@@ -2602,13 +2610,13 @@ function autoTrend(b, piv, side, lg){
     for (let i = A.i + 1; i < n; i++) {
       const over = (lo ? y(i) - cl[i] : cl[i] - y(i)) / u[i], w = (lo ? y(i) - wk[i] : wk[i] - y(i)) / u[i];
       if (over > C0) { if (i >= n - 4) { if (brk < 0) brk = i; } else { bad++; break; } }   // a close through it: only allowed right now (a fresh break)
-      else if (w > 0.6) pierce++;
+      else if (w > 0.6 && i <= m) pierce++;
     }
     if (bad) continue;
     let touches = 0, dev = 0, lt = -99; 
     for (const p of ps) { if (p.i < A.i) continue; const d = Math.abs(p.y - y(p.i)) / u[p.i]; if (d <= T) { if (p.i - lt >= gap) touches++; dev += d; lt = p.i; } }
     if (touches < minT) continue;
-    const span = (lt - A.i) / n, score = touches * 2 + Math.min(span, 0.5) * 4 - dev / touches * 3 - pierce * 0.7 - dist * 0.5 - (n - lt) / n * 3;
+    const span = (lt - A.i) / n, score = touches * 2 + Math.min(span, 0.5) * 4 - dev / touches * 3 - pierce * 0.7 - Math.min(maxD, Math.abs(y(m) - cl[m]) / u[m]) * 0.5 - (n - lt) / n * 3;
     if (!best || score > best.score) best = {A, C, s: (g(y(n - 1)) - A.v) / (n - 1 - A.i), at: i => g(y(i)), touches, score, last: lt, fresh: brk >= 0};
   }
   return best;
@@ -2640,19 +2648,22 @@ function autoStructure(b, k){
   }
   return {lab: lab.slice(-6), trend, ev: ev.slice(-2), ret, inval, weak: ret > 0.618};
 }
-function autoPatterns(b, piv, tol, sup, res, atr){
+// how far a pattern points: its height added on the way up, the same share taken off on the way down (a fall can not go under zero)
+const measured = (from, base, tip) => tip > base ? from + (tip - base) : from * Math.max(0.01, tip / base);
+function autoPatterns(b, piv, tol, sup, res, atr, lg){
+  const fx = lg ? Math.log : (x => x), gx = lg ? Math.exp : (x => x), ua = lg ? atr / b[b.length - 1].close : atr;   // shapes are measured on the axis they are drawn on
   const out = [], n = b.length, H = piv.hi, L = piv.lo, last = b[n - 1].close;
   // two trendlines that frame the same stretch of price -> channel / triangle / wedge / broadening
   if (sup && res) {
     const st = Math.max(sup.A.i, res.A.i), en = n - 1, len = en - st, early = Math.min(sup.A.i, res.A.i);
-    const h0 = res.at(st) - sup.at(st), h1 = res.at(en) - sup.at(en);
+    const h0 = res.at(st) - sup.at(st), w0 = fx(res.at(st)) - fx(sup.at(st)), w1 = fx(res.at(en)) - fx(sup.at(en));
     const sameStretch = st - early < (en - early) * 0.45 && len >= 15 && sup.last > st && res.last > st;
-    if (sameStretch && h0 > atr && h1 > 0) {
-      const ss = sup.s / atr, rs = res.s / atr, flat = 0.015, r = h1 / h0;
+    if (sameStretch && w0 > ua && w1 > 0) {
+      const ss = (fx(sup.at(en)) - fx(sup.at(st))) / len / ua, rs = (fx(res.at(en)) - fx(res.at(st))) / len / ua, flat = 0.015, r = w1 / w0;
       let name = null;
       if (r > 0.72 && r < 1.38) name = (ss + rs) / 2 > flat ? 'Ascending channel' : (ss + rs) / 2 < -flat ? 'Descending channel' : 'Range';
       else if (r <= 0.72) {
-        const apex = en + h1 / ((h0 - h1) / len);
+        const apex = en + w1 / ((w0 - w1) / len);
         if (apex - en < len * 1.5) {
           if (rs < -flat && ss > flat) name = 'Symmetrical triangle';
           else if (Math.abs(rs) <= flat && ss > flat) name = 'Ascending triangle';
@@ -2665,8 +2676,8 @@ function autoPatterns(b, piv, tol, sup, res, atr){
         const top = res.at(en), bot = sup.at(en);
         const p = {name, i:st, v:res.at(st), shade:{st, en, top0:res.at(st), top1:top, bot0:sup.at(st), bot1:bot}, why:'price between two trendlines'};
         if (last > top + tol * 0.3) { p.target = top + h0; p.why = 'broke above, target ' + fmtNum(p.target); }
-        else if (last < bot - tol * 0.3) { p.target = bot - h0; p.why = 'broke below, target ' + fmtNum(Math.max(0, p.target)); }
-        else p.why = 'breakout targets ' + fmtNum(top + h0) + ' / ' + fmtNum(Math.max(0, bot - h0));
+        else if (last < bot - tol * 0.3) { p.target = measured(bot, res.at(st), sup.at(st)); p.why = 'broke below, target ' + fmtNum(p.target); }
+        else p.why = 'breakout targets ' + fmtNum(top + h0) + ' / ' + fmtNum(measured(bot, res.at(st), sup.at(st)));
         out.push(p);
       }
     }
@@ -2680,7 +2691,11 @@ function autoPatterns(b, piv, tol, sup, res, atr){
     const mid = Q.filter(q => q.i > a.i && q.i < c.i); if (!mid.length) return;
     const m = top ? Math.min(...mid.map(q => q.v)) : Math.max(...mid.map(q => q.v));
     if (Math.abs(m - c.v) < atr * 2) return;
-    const target = top ? m - (c.v - m) : m + (m - c.v), done = top ? last < m : last > m;
+    // a top needs a rise before it and a bottom needs a fall, at least as big as the pattern itself; nothing in between may go past them
+    const pre = b.slice(Math.max(0, a.i - 40), a.i), btw = b.slice(a.i + 1, c.i), ext = top ? Math.max(a.v, c.v) + tol : Math.min(a.v, c.v) - tol; if (!pre.length) return;
+    if (top ? a.v - Math.min(...pre.map(x => x.low)) < a.v - m || Math.max(...pre.map(x => x.high)) > ext : Math.max(...pre.map(x => x.high)) - a.v < m - a.v || Math.min(...pre.map(x => x.low)) < ext) return;
+    if (btw.some(x => top ? x.high > ext : x.low < ext)) return;
+    const target = measured(m, c.v, m), done = top ? last < m : last > m;
     let brk = -1; for (let i = c.i + 1; i < n && brk < 0; i++) if (top ? b[i].close < m : b[i].close > m) brk = i;
     out.push({name: top ? 'Double top' : 'Double bottom', i:c.i, v:c.v, peaks:[a, c], top, neck:m, neckI:a.i, brk, target: done ? target : NaN,
       why: done ? 'broke neckline ' + fmtNum(m) + (target > 0 ? ', target ' + fmtNum(target) : '') : 'confirms on a close ' + (top ? 'below ' : 'above ') + fmtNum(m)});
@@ -2694,9 +2709,10 @@ function autoPatterns(b, piv, tol, sup, res, atr){
     if (!higher || Math.abs(l.v - r.v) > tol * 2) return;
     const q1 = Q.filter(q => q.i > l.i && q.i < hd.i), q2 = Q.filter(q => q.i > hd.i && q.i < r.i); if (!q1.length || !q2.length) return;
     const pick = arr => arr.reduce((x, y) => (top ? y.v < x.v : y.v > x.v) ? y : x);
-    const A = pick(q1), B = pick(q2), at = i => A.v + (B.v - A.v) * (i - A.i) / (B.i - A.i), neck = at(n - 1);
+    const A = pick(q1), B = pick(q2), at = i => gx(fx(A.v) + (fx(B.v) - fx(A.v)) * (i - A.i) / (B.i - A.i)), neck = at(n - 1);
     let brk = -1; for (let i = r.i + 1; i < n && brk < 0; i++) if (top ? b[i].close < at(i) : b[i].close > at(i)) brk = i;
-    const h0 = hd.v - at(hd.i), done = brk >= 0 && (top ? last < neck : last > neck), target = at(brk < 0 ? n - 1 : brk) - h0;   // height at the head, measured from where the neckline broke
+    const pre = b.slice(Math.max(0, l.i - 40), l.i), hh = Math.abs(hd.v - at(hd.i)); if (!pre.length || (top ? l.v - Math.min(...pre.map(x => x.low)) : Math.max(...pre.map(x => x.high)) - l.v) < hh * 0.6) return;   // it turns a move around, so there has to be one
+    const done = brk >= 0 && (top ? last < neck : last > neck), target = measured(at(brk < 0 ? n - 1 : brk), hd.v, at(hd.i));   // height at the head, measured from where the neckline broke
     out.push({name: top ? 'Head and shoulders' : 'Inverse head and shoulders', i:hd.i, v:hd.v, top, shoulders:[l, hd, r], neckA:A, neckB:B, brk, target: done ? target : NaN,
       why: done ? 'broke neckline ' + fmtNum(neck) + (target > 0 ? ', target ' + fmtNum(target) : '') : 'confirms on a close ' + (top ? 'below ' : 'above ') + fmtNum(neck)});
   };
@@ -2705,21 +2721,23 @@ function autoPatterns(b, piv, tol, sup, res, atr){
   let fl = null; const A0 = autoAtrAt(b);
   for (let e = n - 5; e >= n - 26 && e > 14; e--) for (let s = e - 2; s >= e - 12 && s >= 1; s--) for (const up of [true, false]) {
     const p0 = up ? b[s].low : b[s].high, p1 = up ? b[e].high : b[e].low, hgt = p1 - p0, H0 = Math.abs(hgt), a0 = A0[s - 1];
-    if ((hgt > 0) !== up || H0 < a0 * 4) continue;
+    if (!(a0 > 0) || (hgt > 0) !== up || H0 < a0 * 4) continue;
+    if ([1, 2, 3].some(j => b[s - j] && (up ? b[s - j].low < p0 : b[s - j].high > p0))) continue;   // the pole starts at the real turn
     let path = 0, ext = p0, give = 0, clean = true;
     for (let i = s; i <= e; i++) { if (i > s) path += Math.abs(b[i].close - b[i - 1].close);
       if (up ? b[i].low < p0 || b[i].high > p1 : b[i].high > p0 || b[i].low < p1) { clean = false; break; }   // the pole runs from its real low to its real high
       if (i > s) give = Math.max(give, up ? ext - b[i].low : b[i].high - ext); ext = up ? Math.max(ext, b[i].high) : Math.min(ext, b[i].low); }
     if (!clean || give > H0 * 0.35 || Math.abs(b[e].close - b[s].close) < path * 0.65) continue;
     if (Math.abs(b[(s + e) >> 1].close - p0) < H0 * 0.3) continue;   // still sideways halfway: the move starts later
-    const cons = b.slice(e + 1); if (cons.length < 4 || cons.length > Math.max(8, (e - s) * 3)) continue;
+    let end = n; for (let q = 3; q > 0 && end === n; q--) { const c = b.slice(e + 1, n - q); if (c.length < 4) continue; const m = up ? Math.max(...c.map(x => x.high)) : Math.min(...c.map(x => x.low)); if (b.slice(n - q).every(x => up ? x.close > m : x.close < m)) end = n - q; }
+    const cons = b.slice(e + 1, end); if (cons.length < 4 || cons.length > Math.max(8, (e - s) * 3)) continue;
     const hi = Math.max(...cons.map(x => x.high)), lo = Math.min(...cons.map(x => x.low));
     if (hi - lo > H0 * 0.5 || (up ? p1 - lo : hi - p1) > H0 * 0.5 || (up ? hi > p1 + a0 * 0.3 : lo < p1 - a0 * 0.3)) continue;
     const sc = H0 / a0 - (e - s) * 0.1 - cons.length * 0.05;
-    if (!fl || sc > fl.sc) fl = {s, e, hgt, hi, lo, sc, p0, p1};
+    if (!fl || sc > fl.sc) fl = {s, e, hgt, hi, lo, sc, p0, p1, end, out: end < n && (up ? last > hi : last < lo)};
   }
-  if (fl) { const up = fl.hgt > 0, target = up ? fl.hi + fl.hgt : fl.lo + fl.hgt;
-    out.push({name: up ? 'Bull flag' : 'Bear flag', i:fl.e, v: up ? b[fl.e].high : b[fl.e].low, flag:fl, target, why:'pole ' + fmtPct(fl.hgt / fl.p0 * 100) + (target > 0 ? ', target ' + fmtNum(target) : '')}); }
+  if (fl) { const up = fl.hgt > 0, target = fl.out ? measured(up ? fl.hi : fl.lo, fl.p0, fl.p1) : NaN;
+    out.push({name: up ? 'Bull flag' : 'Bear flag', i:fl.e, v: up ? b[fl.e].high : b[fl.e].low, flag:fl, target, why:'pole ' + fmtPct(fl.hgt / fl.p0 * 100) + (target > 0 ? ', broke out, target ' + fmtNum(target) : ', confirms on a close ' + (up ? 'above ' + fmtNum(fl.hi) : 'below ' + fmtNum(fl.lo)))}); }
   const keep = (a, c) => { const A = out.find(x => x.name === a), C = out.find(x => x.name === c); if (A && C) out.splice(out.indexOf(A.i < C.i ? A : C), 1); };
   keep('Double top', 'Double bottom'); keep('Head and shoulders', 'Inverse head and shoulders');
   const BULL = /bottom|Inverse|Bull flag|Falling wedge|Ascending triangle/, BEAR = /Double top|^Head|Bear flag|Rising wedge|Descending triangle/;
@@ -2762,7 +2780,7 @@ function autoMajor(b, last, near, kk){
     const dist = (c.v - last) / last;
     if (c.ps.length < 2 || Math.abs(dist) < 0.06 || dist < -0.9 || dist > 4) continue;
     if (near.some(v => Math.abs(v - c.v) / c.v < 0.06)) continue;
-    const tol = c.v * 0.015, first = Math.min(...c.ps.map(p => p.i)), {held, broke, rate} = levelTests(b, c.v, tol, c.ps.map(p => p.i).sort((x, y) => x - y)[1] + 1);
+    const tol = c.v * 0.015, first = Math.min(...c.ps.map(p => p.i)), {held, broke, rate} = levelTests(b, c.v, tol, c.ps.map(p => p.i).sort((x, y) => x - y)[1] + k + 1);
     if (rate < 0.5) continue;
     const recent = Math.max(...c.ps.map(p => p.i)) / n;
     cand.push({v:c.v, dist, first:b[first].timestamp, touches:c.ps.length, held, broke, rate, str: Math.round(Math.min(c.ps.length, 6) / 6 * 35 + rate * 40 + recent * 25), score: c.ps.length * 2 + rate * 3 + recent * 1.5, kind: c.v > last ? 'res' : 'sup'});
@@ -2874,9 +2892,9 @@ function drawBuy(b, last, atr, T, add, tagOff, pctAway, lv, fibZ, note){
       fibZ && z.lo <= fibZ.hi && z.hi >= fibZ.lo && 'fib zone'].filter(Boolean);
     z.str = Math.round(Math.min(z.push, 5) / 5 * 35 + [25, 15, 5][z.tests] + Math.min(z.volR, 2) / 2 * 20 + Math.min(conf.length, 2) * 10);
     autoDC = 'bz';
-    add('autoZone', [P(z.i, z.hi), P(n - 1, z.lo)], AUTO.buy, {l:'Buy zone ' + (j + 1) + ' · ' + pctAway(z.hi) + ' · ' + strWord(z.str), s:z.str, a:0.2, box:1});
+    add('autoZone', [P(z.i, z.hi), P(n - 1, z.lo)], AUTO.buy, {l:'Buy zone ' + (j + 1) + ' · ' + pctAway(z.hi), s:z.str, a:0.2, box:1});
     autoInfo.push({c:AUTO.buy, t:'Buy zone ' + (j + 1) + ': ' + fmtNum(z.lo) + ' – ' + fmtNum(z.hi),
-      d:'strength ' + z.str + '%, base of a ' + z.push.toFixed(1) + '× ATR rally, ' + (z.tests ? 'tested ' + z.tests + '×' : 'not retested yet') + (conf.length ? ', lines up with ' + conf.join(' + ') : '') + ', ' + pctAway(z.hi) + note});
+      d:'base of a ' + z.push.toFixed(1) + '× ATR rally, ' + (z.tests ? 'tested ' + z.tests + '×' : 'not retested yet') + (conf.length ? ', lines up with ' + conf.join(' + ') : '') + ', ' + pctAway(z.hi) + note});
     cands.push({v:(z.hi + z.lo) / 2, score:3 + conf.length + z.str / 50, why:'buy zone'});
   });
   for (const a of autoAccum(b)) {
@@ -2907,7 +2925,7 @@ function autoBoxAt(v, text, color, tEnd, add){
   const pm = text.match(/^(DCA|TP) (\d)/), pl = {k:pm[1] === 'TP' ? 'sell' : 'buy', n:+pm[2], v};
   const db = autoSum.bars, near = db && db.length > 20 ? Math.min(0.01, Math.max(0.002, 0.25 * autoAtr(db.slice(-56)) / db[db.length - 1].close)) : 0.01;
   for (const d of autoDefs) {
-    if (d.name !== 'autoZone' || !d.extendData || !/^(R |S |Buy zone|Cycle|High)/.test(d.extendData.l || '')) continue;
+    if (d.name !== 'autoZone' || !d.extendData || d.extendData.on || !/^(R |S |Buy zone|Cycle|High)/.test(d.extendData.l || '')) continue;
     const a = d.points[0].value, b = d.points[1].value, lo = Math.min(a, b) * (1 - near), hi = Math.max(a, b) * (1 + near);
     if (v >= lo && v <= hi) { d.extendData = {...d.extendData, pl:[...(d.extendData.pl || []), pl], l:d.extendData.l + ' · ' + (/[+−-]\d/.test(d.extendData.l) ? text.replace(/ [+−-][\d.]+%$/, '') : text)}; if (d.id) chart.overrideOverlay({id:d.id, extendData:d.extendData}); return; }
   }
@@ -3187,6 +3205,7 @@ function autoLiveTick(bar, isNew){
   if (isNew) { runAuto(); return; }
   if (Date.now() - autoAt > 20000 && autoAtrNow && Math.abs(bar.close - autoPx) > autoAtrNow * 0.5) runAuto();
 }
+const doneBars = (b, tf) => b.length > 2 && barEnd(b[b.length - 1].timestamp, tf) > Date.now() ? b.slice(0, -1) : b;
 function runAuto(){
   clearAuto(); autoAt = Date.now();
   if (!M().auto || mode !== 'kc') { hlMarks(false); return; }
@@ -3196,8 +3215,8 @@ function runAuto(){
   const off = Math.max(0, all.length - 300), b = all.slice(off), n = b.length, last = b[n - 1].close;
   const atr = autoAtr(b); if (!atr) { autoInfo.push({c:AUTO.trend, t:'Price is not moving enough to plan', d:'no range in the recent candles'}); autoWait = false; renderAutoInfo(); return; }
   autoPx = last; autoAtrNow = atr;
-  const tol = atr * 0.6, k = Math.max(3, Math.round(n / 60));
-  const piv = autoPivots(b, k);
+  const tol = atr * 0.6, k = Math.max(3, Math.round(n / 60)), bc = doneBars(b, M().tf), nc = bc.length, lastC = bc[nc - 1].close;
+  const piv = autoPivots(bc, k);
   const ts = i => b[Math.min(n - 1, Math.max(0, i))].timestamp;
   const pt = (i, value) => ({timestamp:ts(i), value});
   const add = (name, points, color, extendData) => {
@@ -3209,8 +3228,8 @@ function runAuto(){
   };
   const pctAway = v => pctShort((v - last) / last * 100);
   const few = n < 40;   // too little history for trendlines and patterns (levels and structure still work)
-  const lg = M().scale === 'logarithm', fine = autoPivots(b, 3), sup = few ? null : autoTrend(b, fine.lo, 'lo', lg), res = few ? null : autoTrend(b, fine.hi, 'hi', lg);
-  const pats = cat.pat && !few ? autoPatterns(b, piv, tol, sup, res, atr) : [];
+  const lg = M().scale === 'logarithm', fine = autoPivots(bc, 3), sup = few ? null : autoTrend(bc, fine.lo, 'lo', lg), res = few ? null : autoTrend(bc, fine.hi, 'hi', lg);
+  const pats = cat.pat && !few ? autoPatterns(bc, piv, tol, sup, res, atr, lg) : [];
   const taken = new Set(); for (const p of pats) for (const q of [...(p.peaks || []), ...(p.shoulders || [])]) for (let j = -2; j <= 2; j++) taken.add(q.i + j);
   // right-side zone labels: shift one left when two would sit on top of each other
   const vr = chart.getVisibleRange(), vis = all.slice(Math.max(0, vr.from), vr.to);
@@ -3218,7 +3237,7 @@ function runAuto(){
   const tagYs = [];
   const tagOff = v => { const y = v * pxPerPrice; const hit = tagYs.filter(o => Math.abs(o.y - y) < 19); const off = hit.length ? Math.max(...hit.map(o => o.off)) + 136 : 0; tagYs.push({y, off}); return off; };
   // market structure sets the trend read for the panel header
-  const ms = autoStructure(b, Math.max(4, Math.round(n / 45)));
+  const ms = autoStructure(bc, Math.max(4, Math.round(n / 45)));
   autoBias = ms.trend > 0 ? 'Uptrend' : ms.trend < 0 ? 'Downtrend' : ''; autoWeak = ms.weak ? ms.ret : 0;
   if (cat.ms !== false) { autoDC = 'ms';
     for (const p of ms.lab) if (!taken.has(p.i)) add('autoMark', [pt(p.i, p.v)], p.t[0] === 'H' ? AUTO.sup : AUTO.res, {l:p.t, up:!!p.h});
@@ -3229,18 +3248,18 @@ function runAuto(){
     if (ms.inval) autoInfo.push({c: ms.weak ? AUTO.pat : AUTO.trend, t:(ms.weak ? 'Deep pullback: ' + Math.round(ms.ret * 100) + '% of the last leg given back' : 'Trend holds'),
       d:'flips ' + (ms.trend > 0 ? 'down on a close below ' : 'up on a close above ') + fmtNum(ms.inval) + ' (' + pctAway(ms.inval) + ')'});
   }
-  const allLv = autoLevels(b, piv, tol, last, atr), nearLv = cat.lv ? allLv : [];
+  const every = autoLevels(bc, piv, tol, last, atr), allLv = every.filter(l => !l.on), nearLv = cat.lv ? every : [];
   if (!(M().orb && orbOk())) tradeRun(b, last, atrNow(all), ms, allLv, add, ts);   // the day trade tab has its own setup: never show two
   let fibZ = null;
   const closest = {}; for (const l of nearLv) if (!closest[l.kind] || Math.abs(l.v - last) < Math.abs(closest[l.kind].v - last)) closest[l.kind] = l;
   for (const l of nearLv) {
     const c = l.kind === 'res' ? AUTO.res : AUTO.sup; autoDC = 'lv';
-    add('autoZone', [pt(l.first, l.hi), pt(n - 1, l.lo)], c, {l:(l.kind === 'res' ? 'R ' : 'S ') + fmtLbl(l.v) + ' · ' + l.touches + '×' + (l.flip ? ' · flipped' : ''), s:l.str, off:tagOff(l.v)});
-    autoInfo.push({c, t:(l.kind === 'res' ? 'Resistance ' : 'Support ') + fmtNum(l.v) + (l.flip ? ' (flipped)' : ''), d: (l.flip ? (l.flip.up ? 'broke above it ' : 'broke under it ') + l.flip.ago + ' candle' + (l.flip.ago === 1 ? '' : 's') + ' ago, now ' + (l.kind === 'sup' ? 'support' : 'resistance') + ', ' : '') + 'strength ' + l.str + '% (' + l.touches + ' touches, ' + testTxt(l) + '), ' + pctAway(l.v), lv:l.kind});
+    add('autoZone', [pt(l.first, l.hi), pt(n - 1, l.lo)], c, {l:(l.kind === 'res' ? 'R ' : 'S ') + fmtLbl(l.v) + ' · ' + l.touches + '×' + (l.flip ? ' · flipped' : ''), s:l.str, on:l.on, off:tagOff(l.v)});
+    autoInfo.push({c, t:(l.kind === 'res' ? 'Resistance ' : 'Support ') + fmtNum(l.v) + (l.flip ? ' (flipped)' : ''), d: (l.flip ? (l.flip.up ? 'broke above it ' : 'broke under it ') + l.flip.ago + ' candle' + (l.flip.ago === 1 ? '' : 's') + ' ago, now ' + (l.kind === 'sup' ? 'support' : 'resistance') + ', ' : '') + l.touches + ' touches, ' + testTxt(l) + ', ' + pctAway(l.v), lv:l.kind});
   }
   autoDC = 'tl';
   if (cat.tl) for (const [t, nm, up] of [[sup, 'Support trendline', 0], [res, 'Resistance trendline', 1]]) if (t) {
-    const now = t.at(n - 1), broke = up ? last > now + tol * 0.3 : last < now - tol * 0.3;
+    const now = t.at(n - 1), at1 = t.at(nc - 1), broke = up ? lastC > at1 + tol * 0.3 : lastC < at1 - tol * 0.3;
     add('autoLine', [pt(t.A.i, t.A.v), pt(t.C.i, t.C.v)], broke ? AUTO.pat : AUTO.trend, {l: broke ? (up ? 'Breakout' : 'Breakdown') : '', up:!!up});
     autoInfo.push({c: broke ? AUTO.pat : AUTO.trend, t: broke ? (up ? 'Breaking out above trendline' : 'Breaking down below trendline') : nm, d:t.touches + ' touches, now at ' + fmtNum(now), alert:broke});
   }
@@ -3249,8 +3268,8 @@ function runAuto(){
     const w = Math.min(n, 150), o = n - w;
     let hiI = o, loI = o; for (let i = o; i < n; i++) { if (b[i].high > b[hiI].high) hiI = i; if (b[i].low < b[loI].low) loI = i; }
     const hi = b[hiI].high, lo = b[loI].low, upMove = loI < hiI, rng = hi - lo;
-    const at = r => upMove ? hi - rng * r : lo + rng * r, z0 = at(0.5), z1 = at(0.618), from = Math.max(hiI, loI);
-    if (from < n - 2) { fibZ = {lo:Math.min(z0, z1), hi:Math.max(z0, z1)};
+    const at = r => upMove ? hi - rng * r : lo + rng * r, z0 = at(0.5), z1 = at(0.618), from = Math.max(hiI, loI), end = at(0.786);
+    if (from < n - 2 && !bc.slice(from + 1).some(x => upMove ? x.close < end : x.close > end)) { fibZ = {lo:Math.min(z0, z1), hi:Math.max(z0, z1)};
       add('autoZone', [pt(from, Math.max(z0, z1)), pt(n - 1, Math.min(z0, z1))], AUTO.fib, {l:'Fib 0.5–0.618', a:0.08, box:1});
       autoInfo.push({c:AUTO.fib, t:'Fib pullback zone', d:fmtNum(Math.min(z0, z1)) + ' – ' + fmtNum(Math.max(z0, z1)) + ' (' + (upMove ? 'up' : 'down') + ' swing ' + fmtNum(upMove ? lo : hi) + ' → ' + fmtNum(upMove ? hi : lo) + ')'});
     }
@@ -3259,7 +3278,7 @@ function runAuto(){
   autoDC = 'pat';
   for (const p of pats) {
     if (p.shade) { const s = p.shade;
-      add('autoShade', [pt(s.st, s.top0), pt(s.en, s.top1), pt(s.en, s.bot1), pt(s.st, s.bot0)], AUTO.pat, {l:p.name}); }
+      add('autoShade', [pt(s.st, s.top0), pt(s.en, s.top1), pt(s.en, s.bot1), pt(s.st, s.bot0)], AUTO.pat, {l:p.name, a:0.04}); }
     if (p.peaks) {
       add('autoLine', [pt(p.neckI, p.neck), pt(n - 1, p.neck)], AUTO.pat, {l:'Neckline', d:1, w:1, seg:1});
       p.peaks.forEach((q, j) => add('autoMark', [pt(q.i, q.v)], AUTO.pat, {l: j ? p.name : (p.top ? 'Top' : 'Bottom'), up:p.top}));
@@ -3270,7 +3289,7 @@ function runAuto(){
     }
     if (p.flag) { const f = p.flag;
       add('autoLine', [pt(f.s, f.p0), pt(f.e, f.p1)], AUTO.pat, {l:p.name, seg:1, w:2});
-      add('autoShade', [pt(f.e + 1, f.hi), pt(n - 1, f.hi), pt(n - 1, f.lo), pt(f.e + 1, f.lo)], AUTO.pat, {}); }
+      add('autoShade', [pt(f.e + 1, f.hi), pt(f.end - 1, f.hi), pt(f.end - 1, f.lo), pt(f.e + 1, f.lo)], AUTO.pat, {}); }
     if (targetAhead(p, last, b))
       add('autoTarget', [pt(n - 1, p.target)], AUTO.pat, {l:'Target ' + fmtNum(p.target) + '  ' + pctAway(p.target)});
     autoInfo.push({c:AUTO.pat, t:p.name, d:p.why + (targetHit(p, last, b) ? ' (target already reached)' : ''), pat:true});
@@ -3281,7 +3300,7 @@ function runAuto(){
     majorBars(it, all, M().tf).then(({bars:mb, daily, why}) => {
       if (seq !== autoSeq || !M().auto || mode !== 'kc') return;
       longSrc = daily ? 'from the daily chart (same on every timeframe)' : 'from the ' + M().tf + ' chart only, ' + why;
-      const maj = mb && mb.length >= 60 ? deepMajor(mb, last, allLv.map(l => l.v)) : [];
+      const maj = mb && mb.length >= 60 ? deepMajor(mb, last, every.map(l => l.v)) : [];
       autoDC = 'deep';
       for (const l of cat.lv ? maj : []) {
         const c = l.kind === 'res' ? AUTO.res : AUTO.sup, pc = fmtPct(l.dist * 100), w = l.v * 0.008;
@@ -3321,7 +3340,7 @@ async function autoThin(all, it){
   if (rows.length < 30) { autoInfo.push({c:AUTO.trend, t:'Not enough history yet', d:rows.length + ' candles on ' + used + ' so far'}); autoWait = false; renderAutoInfo(); return; }
   const b = rows.slice(-400), n = b.length, last = all[all.length - 1].close, atr = autoAtr(b); if (!atr) { autoInfo.push({c:AUTO.trend, t:'Price is not moving enough to plan', d:'no range in the recent candles'}); autoWait = false; renderAutoInfo(); return; }
   autoPx = last; autoAtrNow = autoAtr(all.length > 2 ? all : b) || atr;
-  const tol = atr * 0.6, piv = autoPivots(b, Math.max(3, Math.round(n / 60)));
+  const tol = atr * 0.6, bc = doneBars(b, used), piv = autoPivots(bc, Math.max(3, Math.round(n / 60)));
   const ts = i => Math.min(tN, Math.max(t0, b[Math.min(n - 1, Math.max(0, i))].timestamp));
   const add = (name, points, color, extendData) => { if (!M().autoCat[autoDC]) return; const styles = {line:{color}};
     extendData = {...extendData, k:labN++};
@@ -3331,15 +3350,16 @@ async function autoThin(all, it){
   const ppp = 560 / Math.max(1e-18, Math.max(...vis.map(x => x.high)) - Math.min(...vis.map(x => x.low))), tagYs = [];
   const tagOff = v => { const y = v * ppp; const hit = tagYs.filter(o => Math.abs(o.y - y) < 19); const off = hit.length ? Math.max(...hit.map(o => o.off)) + 136 : 0; tagYs.push({y, off}); return off; };
   autoInfo.push({c:AUTO.trend, t:'New pair: read from the ' + used + ' chart', d:n + ' candles'});
-  const ms = autoStructure(b, Math.max(4, Math.round(n / 45)));
+  const ms = autoStructure(bc, Math.max(4, Math.round(n / 45)));
   autoBias = ms.trend > 0 ? 'Uptrend' : ms.trend < 0 ? 'Downtrend' : ''; autoWeak = ms.weak ? ms.ret : 0;
   if (cat.ms !== false) { const e = ms.ev[ms.ev.length - 1];
     autoInfo.push({c: ms.trend > 0 ? AUTO.sup : ms.trend < 0 ? AUTO.res : AUTO.trend, t:'Structure: ' + (autoBias || 'no clear trend'), d: e ? e.t + (e.up ? ' up' : ' down') + ' at ' + fmtNum(e.from.v) : ''}); }
-  const near = autoLevels(b, piv, tol, last, atr), deep = autoMajor(b, last, near.map(l => l.v));
+  const nearAll = autoLevels(bc, piv, tol, last, atr), near = nearAll.filter(l => !l.on), deep = autoMajor(b, last, nearAll.map(l => l.v));
   let fibZ = null;
   { let hiI = 0, loI = 0; for (let i = 0; i < n; i++) { if (b[i].high > b[hiI].high) hiI = i; if (b[i].low < b[loI].low) loI = i; }
     const r = b[hiI].high - b[loI].low, up = loI < hiI, at = x => up ? b[hiI].high - r * x : b[loI].low + r * x;
-    if (Math.max(hiI, loI) < n - 2) fibZ = {lo:Math.min(at(0.5), at(0.618)), hi:Math.max(at(0.5), at(0.618))}; }
+    const end = at(0.786);
+    if (Math.max(hiI, loI) < n - 2 && !bc.slice(Math.max(hiI, loI) + 1).some(x => up ? x.close < end : x.close > end)) fibZ = {lo:Math.min(at(0.5), at(0.618)), hi:Math.max(at(0.5), at(0.618))}; }
   if (cat.buy !== false) {
     const c = drawBuy(b, last, atr, ts, add, tagOff, pctAway, near, fibZ, ' (' + used + ')');
     longSrc = 'from the ' + used + ' chart, the whole life of this pair'; const LT = autoLongCands(b, last, used === '1D');   // a new pair has no long history: use its whole life
@@ -3349,11 +3369,11 @@ async function autoThin(all, it){
   if (cat.lv) {
     // near levels plus deeper ones from the whole life of the pair
     const closest = {}; for (const l of near) if (!closest[l.kind] || Math.abs(l.v - last) < Math.abs(closest[l.kind].v - last)) closest[l.kind] = l;
-    for (const l of [...near, ...deep.filter(l => !l.cyc)]) {
-      const c = l.kind === 'res' ? AUTO.res : AUTO.sup, w = l.hi ? null : l.v * 0.006; autoDC = near.includes(l) ? 'lv' : 'deep';
+    for (const l of [...nearAll, ...deep.filter(l => !l.cyc)]) {
+      const c = l.kind === 'res' ? AUTO.res : AUTO.sup, w = l.hi ? null : l.v * 0.006; autoDC = nearAll.includes(l) ? 'lv' : 'deep';
       const firstTs = typeof l.first === 'number' && l.first < 1e11 ? ts(l.first) : Math.min(tN, Math.max(t0, l.first));
-      add('autoZone', [{timestamp:firstTs, value:l.hi || l.v + w}, {timestamp:tN, value:l.lo || l.v - w}], c, {l:(l.kind === 'res' ? 'R ' : 'S ') + fmtLbl(l.v) + ' · ' + l.touches + '×' + (l.flip ? ' · flipped' : ''), s:l.str, off:tagOff(l.v)});
-      autoInfo.push({c, t:(l.kind === 'res' ? 'Resistance ' : 'Support ') + fmtNum(l.v) + (l.flip ? ' (flipped)' : ''), d: (l.flip ? (l.flip.up ? 'broke above it ' : 'broke under it ') + l.flip.ago + ' candle' + (l.flip.ago === 1 ? '' : 's') + ' ago, now ' + (l.kind === 'sup' ? 'support' : 'resistance') + ', ' : '') + 'strength ' + l.str + '% (' + l.touches + ' touches, ' + testTxt(l) + '), ' + pctAway(l.v), lv:l.kind});
+      add('autoZone', [{timestamp:firstTs, value:l.hi || l.v + w}, {timestamp:tN, value:l.lo || l.v - w}], c, {l:(l.kind === 'res' ? 'R ' : 'S ') + fmtLbl(l.v) + ' · ' + l.touches + '×' + (l.flip ? ' · flipped' : ''), s:l.str, on:l.on, off:tagOff(l.v)});
+      autoInfo.push({c, t:(l.kind === 'res' ? 'Resistance ' : 'Support ') + fmtNum(l.v) + (l.flip ? ' (flipped)' : ''), d: (l.flip ? (l.flip.up ? 'broke above it ' : 'broke under it ') + l.flip.ago + ' candle' + (l.flip.ago === 1 ? '' : 's') + ' ago, now ' + (l.kind === 'sup' ? 'support' : 'resistance') + ', ' : '') + l.touches + ' touches, ' + testTxt(l) + ', ' + pctAway(l.v), lv:l.kind});
     }
     let lo = 0, hi = 0; for (let i = 1; i < n; i++) { if (b[i].low < b[lo].low) lo = i; if (b[i].high > b[hi].high) hi = i; }
     autoDC = 'lv';
@@ -3364,13 +3384,13 @@ async function autoThin(all, it){
   if (cat.fib) {
     let hiI = 0, loI = 0; for (let i = 0; i < n; i++) { if (b[i].high > b[hiI].high) hiI = i; if (b[i].low < b[loI].low) loI = i; }
     const hi = b[hiI].high, lo = b[loI].low, up = loI < hiI, r = hi - lo, at = x => up ? hi - r * x : lo + r * x, z0 = at(0.5), z1 = at(0.618);
-    if (Math.max(hiI, loI) < n - 2) { add('autoZone', [{timestamp:ts(Math.max(hiI, loI)), value:Math.max(z0, z1)}, {timestamp:tN, value:Math.min(z0, z1)}], AUTO.fib, {l:'Fib 0.5–0.618', a:0.08, box:1});
+    if (fibZ) { add('autoZone', [{timestamp:ts(Math.max(hiI, loI)), value:Math.max(z0, z1)}, {timestamp:tN, value:Math.min(z0, z1)}], AUTO.fib, {l:'Fib 0.5–0.618', a:0.08, box:1});
       autoInfo.push({c:AUTO.fib, t:'Fib pullback zone', d:fmtNum(Math.min(z0, z1)) + ' – ' + fmtNum(Math.max(z0, z1))}); }
   }
   autoDC = 'pat';
   if (cat.pat) {
-    const lg = M().scale === 'logarithm', fine = autoPivots(b, 3), sup = autoTrend(b, fine.lo, 'lo', lg), res = autoTrend(b, fine.hi, 'hi', lg);
-    for (const p of autoPatterns(b, piv, tol, sup, res, atr)) {
+    const lg = M().scale === 'logarithm', fine = autoPivots(bc, 3), sup = autoTrend(bc, fine.lo, 'lo', lg), res = autoTrend(bc, fine.hi, 'hi', lg);
+    for (const p of autoPatterns(bc, piv, tol, sup, res, atr, lg)) {
       if (targetAhead(p, last, b)) add('autoTarget', [{timestamp:tN, value:p.target}], AUTO.pat, {l:'Target ' + fmtNum(p.target) + '  ' + pctAway(p.target)});
       autoInfo.push({c:AUTO.pat, t:p.name, d:p.why + ' (' + used + ')' + (targetHit(p, last, b) ? ', target already reached' : ''), pat:true});
     }
@@ -3523,27 +3543,28 @@ const MS_TIP = {
   HL:['Higher low', 'The dip stopped above the last low. Buyers step in earlier each time, a sign of an uptrend.'],
   LH:['Lower high', 'The bounce stopped under the last top. Sellers are in control, a sign of a downtrend.'],
   LL:['Lower low', 'Price fell under its last low. A sign of a downtrend.'],
-  BOS:['Broke the last swing', 'Price broke the last swing in the same direction as the trend, so the trend is continuing.'],
-  CHoCH:['Trend flipped', 'Price broke the last swing against the trend. Often the first sign that the trend is turning.'],
+  BOS:['Broke the last swing', 'Price broke the last swing in the same direction as the trend, so the trend still stands.'],
+  CHoCH:['Trend flipped', 'Price broke the last swing against the trend. The trend read changes here. It can flip back again soon.'],
 };
 const PAT_TIP = [
-  ['Double top', 'Two tops at about the same price. If price closes under the dip between them (the neckline), it often falls about as far as the pattern is tall.'],
-  ['Double bottom', 'Two lows at about the same price. If price closes above the top between them (the neckline), it often rises about as far as the pattern is tall.'],
-  ['Inverse head and shoulders', 'Three dips with the middle one deepest. A close above the neckline often starts a move up.'],
-  ['Head and shoulders', 'Three tops with the middle one highest. A close under the neckline often starts a move down.'],
-  ['Ascending triangle', 'Flat top with rising lows. Buyers keep pushing, so it often breaks up.'],
-  ['Descending triangle', 'Flat bottom with falling tops. Sellers keep pushing, so it often breaks down.'],
-  ['Symmetrical triangle', 'Price is squeezing between falling tops and rising lows. It usually breaks out hard, either way.'],
-  ['Rising wedge', 'Both lines rise but get closer. Buyers are tiring, so it often breaks down.'],
-  ['Falling wedge', 'Both lines fall but get closer. Sellers are tiring, so it often breaks up.'],
-  ['Ascending channel', 'Price moves up between two parallel lines. Buy near the bottom line, take profit near the top one.'],
-  ['Descending channel', 'Price moves down between two parallel lines. Bounces from the bottom line tend to stop at the top one.'],
+  ['Double top', 'Two tops at about the same price. If price closes under the dip between them (the neckline), the target is a further fall of the same share as from the tops to that line.'],
+  ['Double bottom', 'Two lows at about the same price. If price closes above the top between them (the neckline), the target is as far above it as the pattern is tall.'],
+  ['Inverse head and shoulders', 'Three dips with the middle one deepest. It counts after a close above the neckline.'],
+  ['Head and shoulders', 'Three tops with the middle one highest. It counts after a close under the neckline.'],
+  ['Ascending triangle', 'Flat top with rising lows. Traders read it as buyers pushing up. It counts after a close above the top.'],
+  ['Descending triangle', 'Flat bottom with falling tops. Traders read it as sellers pushing down. It counts after a close under the bottom.'],
+  ['Symmetrical triangle', 'Price is squeezing between falling tops and rising lows. It can break either way, so wait for a close outside it.'],
+  ['Rising wedge', 'Both lines rise but get closer. Traders read it as buyers tiring. It counts after a close under the lower line.'],
+  ['Falling wedge', 'Both lines fall but get closer. Traders read it as sellers tiring. It counts after a close above the upper line.'],
+  ['Ascending channel', 'Price moves up between two parallel lines. The lines show where it turned so far.'],
+  ['Descending channel', 'Price moves down between two parallel lines. The top line is where bounces stopped so far.'],
   ['Range', 'Price goes sideways between a top and a bottom line. Wait for a close outside it.'],
   ['Broadening pattern', 'The swings get bigger each time. A wild, unsure market, so be careful.'],
-  ['Bull flag', 'A sharp rise (the pole) and then a small pullback. It often continues up by about the size of the pole.'],
-  ['Bear flag', 'A sharp drop (the pole) and then a small bounce. It often continues down by about the size of the pole.'],
+  ['Bull flag', 'A sharp rise (the pole) and then a small pullback. The target is another move the size of the pole.'],
+  ['Bear flag', 'A sharp drop (the pole) and then a small bounce. The target is another fall by the same share as the pole.'],
 ];
-const patTip = l => { const r = PAT_TIP.find(([k]) => l.startsWith(k)); return r ? [l, r[1]] : null; };
+const PAT_NOTE = ' In our test on 73 coins, pattern targets were reached before an equal move the other way 55% of the time, not far from a coin flip.';
+const patTip = l => { const r = PAT_TIP.find(([k]) => l.startsWith(k)); return r ? [l, r[1] + PAT_NOTE] : null; };
 const DCA_TIP = 'Long-term DCA step (from the daily chart, the same on every timeframe): a planned buy level for investing. Instead of buying all at once, split your money over these steps. The % is the share of your budget for this step; lower steps get more.';
 const TP_TIP = 'Long-term take profit (from the daily chart): a big level above price where it may stall, like a major resistance, the all-time high or a Fib extension of the cycle. A good place to sell part of your position.';
 function autoTip(d){ const r = autoTipRaw(d); return r && r.map(plainTxt); }
@@ -3576,11 +3597,11 @@ function autoTip0(d){
   if (n === 'autoLine') {
     if (MS_TIP[l]) return MS_TIP[l];
     if (l === 'Neckline') return ['Neckline', 'The line the pattern must close through to be confirmed. The target only counts after that close.'];
-    if (l === 'Breakout') return ['Breakout', 'Price closed above the resistance trendline. A sign the move up may continue.'];
-    if (l === 'Breakdown') return ['Breakdown', 'Price closed under the support trendline. A sign the move down may continue.'];
+    if (l === 'Breakout') return ['Breakout', 'Price closed above the resistance trendline. In our test price was higher 20 candles later about half the time, like on any other day.'];
+    if (l === 'Breakdown') return ['Breakdown', 'Price closed under the support trendline. In our test price was lower 20 candles later about half the time, like on any other day.'];
     if (l) return patTip(l) || [l, ''];
-    return e.up ? ['Resistance trendline', 'A line through tops that price kept respecting. Price often turns down at it; a close above it is a breakout.']
-                : ['Support trendline', 'A line through lows that price kept respecting. Price often bounces at it; a close under it is a breakdown.'];
+    return e.up ? ['Resistance trendline', 'A line through tops that price kept respecting. A close above it is a breakout. In our test price turned at lines like this 30% of the time, and 33% at lines drawn a little beside them.']
+                : ['Support trendline', 'A line through lows that price kept respecting. A close under it is a breakdown. In our test price turned at lines like this 30% of the time, and 33% at lines drawn a little beside them.'];
   }
   if (n === 'autoTarget') {
     if (/^DCA/.test(l)) return [l.replace(/ · /g, '  '), 'DCA (dollar-cost averaging) step: a planned buy level. Instead of buying all at once, split your money over these steps. The % is the share of your budget for this step; lower steps get more. Each step sits on a support, buy zone or deep level.'];
@@ -3588,19 +3609,19 @@ function autoTip0(d){
     return [l || 'Target', 'Pattern target: where the confirmed pattern points to, measured by its height from the breakout.'];
   }
   if (n === 'autoShade') {
-    if (/^Accumulat/.test(l)) return [l === 'Accumulating' ? 'Accumulating now' : 'Accumulation', 'Price went sideways for a long time after a drop. This usually means buyers are quietly building positions. A close above the box often starts a move up; a close below it cancels the idea.' + (l === 'Accumulating' ? ' Price is still inside the box.' : '')];
+    if (/^Accumulat/.test(l)) return [l === 'Accumulating' ? 'Accumulating now' : 'Accumulation', 'Price went sideways for a long time after a drop. Traders call it accumulation when they think buyers are building positions. In our test price left boxes like this through the bottom more often (50%) than through the top (35%), so wait for the close outside it.' + (l === 'Accumulating' ? ' Price is still inside the box.' : '')];
     if (!l) return ['Flag', 'The tight pullback after the pole of a flag. A close out of it in the pole\'s direction confirms the flag.'];
     return patTip(l) || [l, ''];
   }
   if (n === 'autoZone') {
-    if (/^Buy zone/.test(l)) return [l.split(' · ')[0] + (e.s ? ' · strength ' + e.s + '%' : ''), 'The last quiet candle before a strong rally. Big buyers were active here and price has not closed under it since, so it often bounces when price comes back.'];
-    if (/^Fib/.test(l)) return ['Fib pullback zone (0.5 to 0.618)', 'After a big move, pullbacks often stop in this zone before the move continues. Traders call it the golden pocket.'];
+    if (/^Buy zone/.test(l)) return [l.split(' · ')[0], 'The last quiet candle before a strong rally, and price has not closed under it since. In our test price bounced at zones like this 40% of the time, and 41% at random prices nearby.'];
+    if (/^Fib/.test(l)) return ['Fib pullback zone (0.5 to 0.618)', 'Half to 62% of the last big move given back. Many traders watch this area for a pullback to stop. It is taken off the chart once price has closed well past it.'];
     if (/^Cycle low/.test(l)) return ['Cycle low', 'The lowest price in the long-term history. The last big support.'];
     if (/^High/.test(l)) return ['Highest price so far', 'The top of this pair\'s history. The first big resistance on the way up.'];
-    const sTxt = e.s ? ' Strength ' + e.s + '% (' + strWord(e.s) + '): based on how many times price touched it, how often it held, how much volume traded there and how recent it is. It describes the past: in our test on 26 coins, strong levels held no more often than weak ones.' : '';
+    const sTxt = ' The number with × is how many separate swings turned inside this zone. In our test on 73 coins, price turned at levels like this 38% of the time, and 41% at random prices nearby.';
     const fTxt = /flipped/.test(l) ? ' Flipped: price just broke through it, so it switched sides.' : '';
-    if (/^R /.test(l)) return ['Resistance ' + l.slice(2).split(' · ')[0], 'Sellers pushed price down from here before. Price often stalls or turns down here again. A close above it turns it into support.' + fTxt + sTxt];
-    if (/^S /.test(l)) return ['Support ' + l.slice(2).split(' · ')[0], 'Buyers held price up here before. Price often bounces here again. A close under it turns it into resistance.' + fTxt + sTxt];
+    if (/^R /.test(l)) return ['Resistance ' + l.slice(2).split(' · ')[0], 'Sellers pushed price down from here before. A close above it turns it into support.' + fTxt + sTxt];
+    if (/^S /.test(l)) return ['Support ' + l.slice(2).split(' · ')[0], 'Buyers held price up here before. A close under it turns it into resistance.' + fTxt + sTxt];
     if (/^Stop/.test(l)) return ['Stop-loss ' + l.split(' ')[1], 'If price closes under this, the buy plan is wrong. Sell here to keep the loss small. It sits just under the next support below your last DCA buy.'];
   }
   return l ? [l, ''] : null;
