@@ -50,6 +50,10 @@
     for (const [L, id] of Object.entries(LISTS)) { const u = a.ft[L] || 0, v = b.ft[L] || 0, ka = J((a[L] || []).map(id)), kb = J((b[L] || []).map(id));
       const r = mergeRecs(a[L] || [], b[L] || [], a.rt[L], b.rt[L], a.rx[L], b.rx[L], id, u > v || (u === v && ka >= kb));
       m[L] = r.list; m.rt[L] = r.rt; m.rx[L] = cap(r.rx, 400); m.ft[L] = Math.max(u, v); }
+    if (a.sets || b.sets) { const X = {}, best = new Map();   // saved sets: one by one, by name
+      for (const o of [a.setsX, b.setsX]) for (const [n, t] of Object.entries(o || {})) X[n] = Math.max(X[n] || 0, t);
+      for (const q of [...(a.sets || []), ...(b.sets || [])]) { const p = best.get(q.n), d = p ? (q.u || 0) - (p.u || 0) : 1; if (d > 0 || (d === 0 && J(q) > J(p))) best.set(q.n, q); }
+      m.sets = [...best.values()].filter(q => !(X[q.n] >= (q.u || 0))).sort((p, q) => (p.u || 0) - (q.u || 0) || (p.n < q.n ? -1 : 1)).slice(-20); for (const q of m.sets) delete X[q.n]; m.setsX = cap(X, 100); }
     const del = [...new Set([...(b.orbDel || []), ...(a.orbDel || [])])].sort().slice(-300);
     m.orbDel = del; m.orbLog = [...new Map([...(b.orbLog || []), ...(a.orbLog || [])].map(x => [x.id, x])).values()].filter(x => !del.includes(x.id)).sort((x, y) => x.t - y.t || (x.id < y.id ? -1 : 1)).slice(-300);
     m.t = Math.max(a.t || 0, b.t || 0); return m;
@@ -88,7 +92,7 @@
   // A device can still have the page from before this version open. That page uploads its whole copy: no ids, no times, no deletions, and
   // without the tools it does not know. `base` is what was in the store when this device last looked; the difference is what the old page really changed.
   const SEEN = 6e5;   // an open old page reads the store about every minute: only what is clearly older can have been deleted there on purpose (when in doubt a drawing is kept)
-  const NEWER = new Set(['regression', 'pitchfork', 'vprofile', 'STOCH', 'MFI']);
+  const NEWER = new Set(['regression', 'pitchfork', 'vprofile', 'STOCH', 'MFI', 'DRAWDOWN', 'RELSTR', 'FUNDING', 'NETBUY', 'PERPVOL', 'RVOL', 'VOLRANK', 'PREVLVL']);
   const place = o => flat([o.name, (o.points || []).map(p => [p.timestamp, p.value]), o.extendData]);
   function foldDraws(b, dead, d, mine) {
     const T = d.t || 0, have = new Map(), o = [], x = {...(b ? b.x : {})}, left = new Set(b ? b.o.map(r => r.id) : []);
@@ -128,6 +132,13 @@
     const seen = m => ({...m, tf:0, ft:{...m.ft, tf:0}});   // each device keeps its own timeframe on screen
     return {meta, draws, moved, metaMoved:!same(seen(meta), seen(normMeta(copy(l.meta)))), push};
   }
-  const api = {normMeta, snapMeta, stampMeta, mergeMeta, normDraws, nextDraws, mergeDraws, mergeState, nextBase, same};
+  // The page before this one drops indicators it does not know and would then delete them everywhere. In the stored copy they travel in
+  // a field of their own (`indX`), which that page passes on untouched.
+  const LATE = new Set(['DRAWDOWN', 'RELSTR', 'FUNDING', 'NETBUY', 'PERPVOL', 'RVOL', 'VOLRANK', 'PREVLVL']);
+  function pack(m) { m = copy(m); const rt = (m.rt && m.rt.ind) || {}, l = []; m.ind = (m.ind || []).filter((x, i) => { if (!LATE.has(x.n)) return true; l.push({i, u:rt[x.id] || 0, x}); delete rt[x.id]; return false; });
+    m.indX = l; if (m.ft) m.ft.indX = m.t || 0; return m; }
+  function unpack(m) { if (!m || !Array.isArray(m.indX)) return m; m = copy(m); const l = m.indX; delete m.indX; if (m.ft) delete m.ft.indX; m.ind = m.ind || [];
+    for (const e of l) if (e && e.x && !m.ind.some(x => x.id === e.x.id)) { m.ind.splice(Math.min(e.i, m.ind.length), 0, e.x); if (m.rt) (m.rt.ind = m.rt.ind || {})[e.x.id] = e.u; } return m; }
+  const api = {pack, unpack, normMeta, snapMeta, stampMeta, mergeMeta, normDraws, nextDraws, mergeDraws, mergeState, nextBase, same};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CS = api;
 })(typeof window !== 'undefined' ? window : globalThis);

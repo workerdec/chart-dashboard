@@ -1,4 +1,6 @@
 import { DAY, TFMS, CMC, bucketOf, cleanPoints, valuesOf, candles, regroup, supplyAt, pack, unpack } from './dom.mjs';
+import { news } from './news.mjs';
+import { volume } from './vol.mjs';
 
 // Stores one JSON document (watchlist, indicators, drawings) per sync key.
 // The key is a long random string made by the page; whoever has it can read and write that document.
@@ -174,6 +176,9 @@ export default {
       }
       return new Response('method not allowed', { status: 405, headers: cors });
     }
+
+    if (new URL(req.url).pathname === '/news' && req.method === 'GET') return news(req, cors, ctx);
+    if (new URL(req.url).pathname === '/vol' && req.method === 'GET') return volume(req, cors, ctx);
 
     // Candles for symbols the browser can't fetch itself (no CORS): USDT dominance, Nasdaq, gold, silver.
     if (new URL(req.url).pathname === '/bars' && req.method === 'GET') return bars(req, cors, ctx, env);

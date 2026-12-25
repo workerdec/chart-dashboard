@@ -37,7 +37,7 @@
     const adx = rma(pdi.map((v, i) => v == null ? null : 100 * Math.abs(v - mdi[i]) / (v + mdi[i] || 1)), s); return pdi.map((v, i) => ({pdi:v, mdi:mdi[i], adx:adx[i]})); }
   function cci(a, n) { const m = sma(a, n); return a.map((v, i) => { if (m[i] == null) return null; let s = 0; for (let j = i - n + 1; j <= i; j++) s += Math.abs(a[j] - m[i]); return s ? (v - m[i]) / (0.015 * s / n) : 0; }); }
   function obv(L) { let s = 0; return L.map((d, i) => i ? (s += Math.sign(d.close - L[i - 1].close) * (d.volume || 0)) : null); }
-  function mfi(L, n) { const t = L.map(d => (d.high + d.low + d.close) / 3); return L.map((_, i) => { if (i < n) return null; let u = 0, w = 0; for (let j = i - n + 1; j <= i; j++) { const f = t[j] * (L[j].volume || 0); if (t[j] > t[j - 1]) u += f; else if (t[j] < t[j - 1]) w += f; } return w ? 100 - 100 / (1 + u / w) : 100; }); }
+  function mfi(L, n) { const t = L.map(d => (d.high + d.low + d.close) / 3); return L.map((_, i) => { if (i < n) return null; let u = 0, w = 0; for (let j = i - n + 1; j <= i; j++) { const f = t[j] * (L[j].volume || 0); if (t[j] > t[j - 1]) u += f; else if (t[j] < t[j - 1]) w += f; } return w ? 100 - 100 / (1 + u / w) : u ? 100 : null; }); }
   // spans are plotted displacement-1 candles ahead, the lagging line displacement-1 back; `ahead` = the part of the cloud past the last candle
   function ichimoku(L, a, b, c) { const mid = n => { const h = highest(L.map(d => d.high), n), l = lowest(L.map(d => d.low), n); return h.map((v, i) => v == null ? null : (v + l[i]) / 2); };
     const T = mid(a), K = mid(b), B = mid(c), off = b - 1, A = T.map((v, i) => v == null || K[i] == null ? null : (v + K[i]) / 2);
@@ -74,6 +74,29 @@
   function regression(a) { const n = a.length; if (n < 2) return null; let sx = 0, sy = 0, xx = 0, xy = 0, yy = 0; for (let i = 0; i < n; i++) { sx += i; sy += a[i]; xx += i * i; xy += i * a[i]; } const my = sy / n, mx = sx / n; const sxx = xx - n * mx * mx, sxy = xy - n * mx * my, b = sxy / sxx, c = my - b * mx; let e = 0; for (let i = 0; i < n; i++) { e += (a[i] - c - b * i) ** 2; yy += (a[i] - my) ** 2; }
     return {start:c, slope:b, end:c + b * (n - 1), sd:Math.sqrt(e / n), r:yy > 0 ? sxy / Math.sqrt(sxx * yy) : 0}; }
 
-  const api = {sma, ema, rma, trueRange, atr, rsi, macd, highest, lowest, stoch, stochRsi, supertrend, sar, dmi, cci, obv, mfi, ichimoku, vwap, futureTimes, profile, regression};
+  // ---- readings: they say what happened, none of them is a forecast
+  // % under the highest close of the last n candles; whole = the history starts at the first candle, so a shorter window is still right
+  const drawdown = (L, n, whole) => { const c = L.map(d => d.close), h = highest(c, n); let top = -Infinity; return c.map((v, i) => { if (i < n) top = Math.max(top, v); const m = h[i] != null ? h[i] : whole ? top : null; return m > 0 ? (v / m - 1) * 100 : null; }); };
+  // how much more (or less) it made than the benchmark over n candles; at(time) = the benchmark's close of the same candle
+  const relReturn = (L, at, n) => L.map((d, i) => { if (i < n) return null; const p = L[i - n], a = at(d.timestamp), b = at(p.timestamp); return a > 0 && b > 0 && p.close > 0 ? ((d.close / p.close) / (a / b) - 1) * 100 : null; });
+  // typical move per candle over n candles, and how it ranks (0-100) among the last m readings
+  function volRank(L, n, m) { const r = L.map((d, i) => i && d.close > 0 && L[i - 1].close > 0 ? Math.log(d.close / L[i - 1].close) ** 2 : null), v = sma(r, n).map(x => x == null ? null : 100 * Math.sqrt(Math.max(0, x)));
+    return v.map((x, i) => { if (x == null) return {}; let k = 0, c = 0; for (let j = Math.max(0, i - m + 1); j <= i; j++) if (v[j] != null) { c++; if (v[j] <= x) k++; } return {vol:x, rank:c >= 60 ? 100 * k / c : null}; }); }
+  const median = a => { const b = [...a].sort((x, y) => x - y), k = b.length >> 1; return b.length % 2 ? b[k] : (b[k - 1] + b[k]) / 2; };
+  // volume against the median of the n candles before it; slotOf(candle) = compare only with the same time of day (at least 5 earlier days)
+  function relVol(L, n, slotOf) { const past = new Map(); return L.map(d => { const k = slotOf ? slotOf(d) : 0, q = past.get(k) || []; past.set(k, q); const m = q.length >= (slotOf ? Math.min(5, n) : n) ? median(q) : 0, v = d.volume;
+    if (v >= 0) { q.push(v); if (q.length > n) q.shift(); } return m > 0 && v >= 0 ? v / m : null; }); }
+  // funding paid per day (%): over the last 24 hours of each candle, or over the whole candle when it is longer than a day (the open one: up to now, at least 24 hours).
+  // F = [{t, r}] oldest first; endOf(time) = when that candle closes. A payment covers the hours before it, so one made right at the close belongs to the candle that closed.
+  function funding(L, ms, F, now, endOf) { if (!F.length) return L.map(() => null); let a = 0, b = 0, s = 0; const at = k => F[k].t - 6e4;
+    return L.map(d => { const end = Math.min(endOf ? endOf(d.timestamp) : d.timestamp + ms, now), from = ms > DAY ? Math.min(d.timestamp, end - DAY) : end - DAY; while (b < F.length && at(b) < end) s += F[b++].r; while (a < b && at(a) < from) s -= F[a++].r; return from < F[0].t - 9 * 36e5 || a === b ? null : s * 100 / ((end - from) / DAY); }); }
+  // market buys minus market sells as % of the volume of n candles (tb = volume bought at market)
+  function netBuy(L, n) { let s = 0, v = 0, ok = 0; const g = d => d.tb >= 0 && d.volume >= 0; return L.map((d, i) => { if (g(d)) { s += 2 * d.tb - d.volume; v += d.volume; ok++; } const o = L[i - n]; if (o && g(o)) { s -= 2 * o.tb - o.volume; v -= o.volume; ok--; } return ok === n && v > 0 ? 100 * s / v : null; }); }
+  // high and low of the day and week before each candle, from daily candles D. key = 'YYYY-MM-DD' of the trading day a candle belongs to
+  const monday = k => { const t = Date.parse(k + 'T00:00:00Z'); return new Date(t - (new Date(t).getUTCDay() + 6) % 7 * DAY).toISOString().slice(0, 10); };
+  function prevLevels(L, D, keyOf, dayKey) { const days = D.map(d => ({k:dayKey(d), h:d.high, l:d.low})), weeks = []; for (const d of days) { const w = monday(d.k), z = weeks[weeks.length - 1]; if (z && z.k === w) { z.h = Math.max(z.h, d.h); z.l = Math.min(z.l, d.l); } else weeks.push({k:w, h:d.h, l:d.l}); }
+    let i = 0, j = 0, last = '', out = {}; return L.map(d => { const k = keyOf(d); if (k !== last) { last = k; const w = monday(k); while (i < days.length && days[i].k < k) i++; while (j < weeks.length && weeks[j].k < w) j++; const y = days[i - 1], x = j > 1 ? weeks[j - 1] : null; out = {...(y ? {dh:y.h, dl:y.l} : {}), ...(x ? {wh:x.h, wl:x.l} : {})}; } return out; }); }
+
+  const api = {drawdown, relReturn, volRank, relVol, funding, netBuy, prevLevels, median, sma, ema, rma, trueRange, atr, rsi, macd, highest, lowest, stoch, stochRsi, supertrend, sar, dmi, cci, obv, mfi, ichimoku, vwap, futureTimes, profile, regression};
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.CM = api;
 })(typeof window !== 'undefined' ? window : globalThis);
